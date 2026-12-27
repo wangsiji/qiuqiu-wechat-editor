@@ -11,7 +11,7 @@ import {
   Smartphone, Strikethrough, Table2, Undo2, Upload, X,
 } from "./icons";
 import type { LucideIcon } from "lucide-react";
-import { loadDraft, saveDraft, type Draft } from "./draft-store";
+import { loadDraft, rememberDraft, saveDraft, type Draft } from "./draft-store";
 import { createEditor, insert, insertBlock, insertLink, prefixLines, wrap } from "./editor";
 import { cover, sample } from "./sample";
 import { renderWechat } from "../lib/wechat";
@@ -70,6 +70,7 @@ export default function Home() {
   const file = useRef<HTMLInputElement>(null);
   const confirm = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(initial);
+  const latestDraft = useRef(draft);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [failure, setFailure] = useState(false);
   const [ready, setReady] = useState(false);
@@ -89,6 +90,8 @@ export default function Home() {
     const rendered = renderWechat(draft.value, { ...draft, portrait: portraits });
     return illustration === cover ? rendered : rendered.replaceAll(`src="${cover}"`, `src="${illustration}"`);
   }, [draft, portraits]);
+
+  useEffect(() => { latestDraft.current = draft; }, [draft]);
 
   useEffect(() => {
     let alive = true;
@@ -119,22 +122,37 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!ready || failure || draft === saved) return;
+    if (!ready || draft === saved) return;
+    const snapshot = rememberDraft(draft);
+    if (failure) return;
     let active = true;
-    const persist = () => {
-      void saveDraft(draft).then(() => {
+    const persist = (pending = snapshot) => {
+      void saveDraft(pending).then(() => {
         if (active) setSaved(draft);
       }).catch(() => { if (active) setFailure(true); });
     };
-    const timer = window.setTimeout(persist, 300);
-    const flush = () => { if (document.hidden) persist(); };
-    document.addEventListener("visibilitychange", flush);
+    const timer = window.setTimeout(() => persist(), 300);
     return () => {
       active = false;
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", flush);
     };
   }, [ready, failure, draft, saved]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const flush = () => {
+      const value = editor.current?.state.doc.toString() ?? latestDraft.current.value;
+      const snapshot = rememberDraft({ ...latestDraft.current, value });
+      void saveDraft(snapshot).catch(() => {});
+    };
+    const hide = () => { if (document.hidden) flush(); };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [ready]);
 
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 800px)");
