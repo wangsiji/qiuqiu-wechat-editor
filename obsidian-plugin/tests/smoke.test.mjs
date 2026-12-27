@@ -52,7 +52,7 @@ const md = `# 章节一
 `;
 
 const prev = render(md);
-const wc = renderWechat(md, { portrait: new Set() });
+const wc = renderWechat(md.replace(/^## /gm, "### ").replace(/^# /gm, "## "), { noteTitle: "笔记标题", portrait: new Set() });
 
 // assertions
 const check = (name, cond) => {
@@ -64,6 +64,7 @@ check("render 产出小节前缀", prev.includes("｜</span>"));
 check("render 列表", prev.includes("<ul "));
 check("render 引用", prev.includes("<blockquote"));
 check("render 表格", prev.includes("<table"));
+check("wechat 笔记名独立于章节", wc.startsWith('<p style="margin:0 0 18px;') && wc.includes(">笔记标题</p>"));
 check("wechat 全内联标题", wc.includes("font-size:60px") && wc.includes("#3A8BE8"));
 check("wechat 强调用内联色", wc.includes("font-weight:700"));
 check("wechat 无 class 依赖", !wc.includes("class="));

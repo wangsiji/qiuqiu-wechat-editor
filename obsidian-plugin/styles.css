@@ -1,200 +1,190 @@
-/* 秋秋公众号编辑器 - Obsidian 插件视图样式
-   .qwe-*  = 编辑器布局；.article-paper = 复用 web 版 qiuqiu.css 主题 */
-
+/* Keep the white article surface independent of the Obsidian UI theme. */
+.workspace-leaf-content .view-content.qwe-container {
+  padding: 0;
+  overflow: hidden;
+}
 .qwe-root {
+  --qwe-blue: #3165ee;
+  --qwe-active: #265ad8;
+  --qwe-tint: #eaf1ff;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   overflow: hidden;
+  font-family: var(--font-interface, sans-serif);
+  font-size: 13px;
+  color: var(--text-normal, #202839);
+  background: var(--background-primary, white);
 }
-.qwe-topbar {
+.theme-dark .qwe-root { --qwe-active: #9bbaff; --qwe-tint: #273758; }
+.qwe-root *, .qwe-root *::before, .qwe-root *::after { box-sizing: border-box; }
+.qwe-head, .qwe-bar, .qwe-footer, .qwe-row, .qwe-group, .qwe-tools {
   display: flex;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-  flex: 0 0 auto;
 }
-.qwe-brand {
-  font-weight: 700;
-  font-size: 14px;
-  color: var(--text-normal);
+.qwe-head, .qwe-bar, .qwe-panel, .qwe-tools {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--background-modifier-border, #e5e9f0);
 }
-.qwe-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.qwe-notice {
-  font-size: 11px;
-  color: var(--text-muted);
-  max-width: 280px;
+.qwe-head { padding-block: 12px; }
+.qwe-title, .qwe-status {
+  flex: 1;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.qwe-styles {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 16px;
-  background: var(--background-secondary);
+.qwe-title { font-size: 14px; font-weight: 600; }
+.qwe-logo, .qwe-icon { display: inline-flex; align-items: center; justify-content: center; }
+.qwe-logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--qwe-blue);
+  color: white;
 }
-.qwe-style {
+.qwe-logo svg, .qwe-icon svg { width: 16px; height: 16px; stroke-width: 1.9; color: inherit; }
+.qwe-root button.qwe-button {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-normal);
-  cursor: pointer;
-  user-select: none;
-}
-.qwe-style input {
-  margin: 0;
-  accent-color: var(--interactive-accent);
-  cursor: pointer;
-}
-.qwe-body {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-.qwe-stage {
-  flex: 1 1 52%;
-  overflow-y: auto;
-  background: var(--background-secondary);
-  padding: 20px;
-  display: flex;
   justify-content: center;
-}
-.qwe-stage .article-paper {
-  background: #fff;
-  padding: 28px 22px;
-  border-radius: 4px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  width: 100%;
-  max-width: 720px;
-  min-height: 100%;
-}
-.qwe-btn {
-  background: var(--interactive-normal);
-  border-radius: 4px;
-  border: 1px solid var(--background-modifier-border);
-  color: var(--text-normal);
-  padding: 5px 10px;
+  padding: 0 7px;
+  gap: 6px;
+  height: 30px;
+  font: inherit;
   font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-normal, #465369);
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  background: transparent;
   cursor: pointer;
+  margin: 0;
 }
-.qwe-btn:hover {
-  background: var(--interactive-hover);
+.qwe-root button.qwe-button:hover { background: var(--background-modifier-hover, #f1f4f8); }
+.qwe-root button.qwe-button:is([aria-pressed=true], [aria-expanded=true]) {
+  background: var(--qwe-tint);
+  color: var(--qwe-active);
 }
-.qwe-copy {
-  background: #d9898e;
-  color: #fff;
-  font-weight: 600;
-  border-color: #d9898e;
+.qwe-root button.qwe-copy {
+  padding: 0 11px;
+  background: var(--qwe-blue);
+  color: white;
+  height: 33px;
+  font-weight: 500;
+  border-radius: 8px;
 }
-.qwe-copy:hover {
-  background: #c87279;
+.qwe-root button.qwe-copy:hover { background: #2454d6; }
+.qwe-root button.qwe-copy:disabled { opacity: .55; cursor: default; }
+.qwe-bar { gap: 5px; }
+.qwe-group {
+  background: var(--background-secondary, #f1f4f8);
+  padding: 3px;
+  gap: 1px;
+  border-radius: 8px;
 }
-.qwe-save {
-  background: #3a8be8;
-  color: #fff;
-  font-weight: 600;
-  border-color: #3a8be8;
+.qwe-root .qwe-group button.qwe-button { height: 26px; }
+.qwe-root .qwe-group button[aria-pressed=true] {
+  background: var(--background-primary, white);
+  box-shadow: 0 1px 4px #2339561e;
 }
-.qwe-save:hover {
-  background: #2f73bf;
+.qwe-theme { margin-left: auto; position: relative; }
+.qwe-theme::before {
+  content: "";
+  background: #386bf4;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  position: absolute;
+  left: 7px;
+  top: calc(50% - 5px);
+  pointer-events: none;
 }
-
-/* ===== 秋秋同款主题（对齐 qiuqiu.css）===== */
-.article-paper {
-  color: #333;
+.qwe-theme[data-palette=qiuqiu]::before { background: #d9898e; }
+.qwe-theme[data-palette=style2]::before { background: #5e8034; }
+.qwe-root .qwe-theme select {
+  font-size: 13px;
+  cursor: pointer;
+  color: inherit;
+  padding: 0 18px 0 23px;
+  background-color: transparent;
+  height: 30px;
+  width: 98px;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+}
+.qwe-theme option { color: var(--text-normal, #202839); background: var(--background-primary, white); }
+.qwe-root [hidden] { display: none; }
+.qwe-tools { flex-wrap: wrap; justify-content: center; gap: 3px; padding-inline: 6px; }
+.qwe-row { flex-wrap: wrap; justify-content: space-between; font-size: 12px; }
+.qwe-row + .qwe-row { margin-top: 8px; }
+.qwe-row .qwe-group { width: 194px; }
+.qwe-root .qwe-row button.qwe-button { flex: 1; padding: 0 4px; }
+.qwe-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 16px 36px;
+  background: radial-gradient(#dfe5ef .75px, transparent 1px) 0 0 / 16px 16px #f3f6fb;
+  scrollbar-width: thin;
+}
+.theme-dark .qwe-stage { background: var(--background-secondary); }
+.qwe-paper {
+  margin: 0 auto;
+  padding: 30px 32px 54px;
+  min-height: 100%;
+  width: 100%;
+  max-width: 568px;
   background: #fff;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
-}
-.article-paper p, .article-paper li {
   color: #333;
-  font-size: 16px;
-  line-height: 1.85;
-  letter-spacing: 0.25px;
-  text-align: justify;
-  overflow-wrap: break-word;
+  color-scheme: light;
+  font: 16px/1.8 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 14px #354b6910, 0 0 0 1px #34426609;
 }
-.article-paper p { margin: 16px 0; }
-/* h1 之后的导语段（h1 + p 规则） */
-.article-paper h1 + p { font-size: 17px; line-height: 1.85; letter-spacing: 0.2px; margin: 8px 0 20px; }
-.article-paper h1 {
-  display: table; box-sizing: border-box; width: auto; max-width: 100%;
-  margin: 8px auto 24px; padding: 0 0 6px; border: 0;
-  color: #d9898e; font-size: 19px; font-weight: 800; line-height: 1.45;
-  letter-spacing: 0.25px; text-align: center; -webkit-text-stroke: 0;
+.qwe-paper.qwe-phone { max-width: 390px; padding: 22px 18px 54px; }
+.qwe-paper img { max-width: 100%; }
+.qwe-paper a { pointer-events: none; }
+.qwe-empty { color: #72809a; text-align: center; font-size: 13px; padding-block: 32px; }
+.qwe-footer {
+  padding: 5px 12px;
+  color: var(--text-muted, #717d90);
+  font-size: 12px;
+  border-top: 1px solid var(--background-modifier-border, #e5e9f0);
 }
-.article-paper h2 { margin: 28px 0 12px; padding: 0; color: #3a8be8; font-size: 17px; font-weight: 800; line-height: 1.6; letter-spacing: 0.25px; -webkit-text-stroke: 0; }
-.article-paper h3 { margin: 24px 0 10px; padding: 0; color: #3a8be8; font-size: 16px; font-weight: 700; line-height: 1.45; }
-.article-paper h4, .article-paper h5 { margin: 22px 0 10px; padding: 0; color: #4a4a4a; font-size: 15px; text-align: left; }
-.article-paper h6 {
-  display: table; box-sizing: border-box; margin: 20px auto 10px; padding: 0; color: #d9898e;
-  font-family: "Times New Roman", Times, "Songti SC", serif; font-size: 60px; font-weight: 700;
-  line-height: 1; font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: -1px; text-align: center; white-space: nowrap;
+.qwe-root button.qwe-sync { color: inherit; }
+.qwe-sync::after {
+  content: "";
+  width: 23px;
+  height: 14px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 7px, white 4.5px, transparent 5px) #a9b5c7;
 }
-.article-paper .article-num {
-  display: table; margin: 20px auto 10px; color: #d9898e;
-  font-family: "Times New Roman", Times, "Songti SC", serif; font-size: 60px; font-weight: 700;
-  line-height: 1; font-variant-numeric: lining-nums tabular-nums; letter-spacing: -1px;
-  text-align: center; white-space: nowrap;
+.qwe-sync[aria-pressed=true]::after {
+  background: radial-gradient(circle at 16px, white 4.5px, transparent 5px) var(--qwe-blue);
 }
-.article-paper .article-num + h1 { margin-top: 0; }
-.article-paper h1 strong, .article-paper h1 b, .article-paper h2 strong, .article-paper h2 b, .article-paper h3 strong, .article-paper h3 b { color: inherit; font-weight: inherit; }
-.article-paper strong { color: #3a8be8; font-weight: 700; background: transparent; padding: 0; border-radius: 0; }
-.article-paper a { color: #16b99a; font-weight: 500; text-decoration: none; border-bottom: none; overflow-wrap: anywhere; }
-.article-paper em, .article-paper i { color: #3a8be8; font-style: italic; }
-.article-paper ul, .article-paper ol { margin: 12px 0 18px; padding-left: 1.45rem; text-align: left; }
-.article-paper ul { list-style: disc; }
-.article-paper ol { list-style: decimal; }
-.article-paper li { position: relative; margin: 6px 0; padding-left: 0; text-align: left; }
-.article-paper li::marker { color: #3a8be8; }
-.article-paper blockquote {
-  margin: 20px 0; padding: 10px 14px; border: 0; border-left: 3px solid #db7a0e;
-  background: #fef9ea; line-height: 1.85;
+@container (max-width: 500px) {
+  .qwe-stage { padding: 10px 8px 16px; }
+  .qwe-paper { padding: 21px 18px 48px; }
+  .qwe-head, .qwe-bar, .qwe-panel { padding: 8px 10px; }
 }
-.article-paper blockquote p { margin: 0 0 6px; font-size: 15px; }
-.article-paper code { color: #12a98d; background: #f1faf8; border-radius: 2px; padding: 1px 3px; font-size: 0.88em; }
-.article-paper pre { box-sizing: border-box; margin: 16px 0 20px; padding: 13px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; color: #e8eef5; background: #171a1f; border-radius: 0; }
-.article-paper pre code { padding: 0; color: #e8eef5; background: transparent; font-family: "SFMono-Regular", Consolas, monospace; font-size: 13px; line-height: 1.65; white-space: pre-wrap; }
-.article-paper img { display: block; box-sizing: border-box; width: 100%; max-width: 100%; height: auto; margin: 18px auto 10px; border: 1px solid #3a8be8; border-radius: 0; box-shadow: none; }
-.article-paper img:first-of-type { display: block; width: 100%; height: auto; margin: 0 0 20px; border: none; border-radius: 0; }
-.article-paper img.qwe-portrait { width: 75%; max-width: 75%; }
-.article-paper .qwe-carousel { white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scroll-snap-type: x mandatory; width: 100%; max-width: 100%; box-sizing: border-box; padding: 0; margin: 6px auto 0; }
-.article-paper .qwe-carousel .qwe-carousel-item { display: inline-block; vertical-align: top; width: 100%; margin: 0; padding: 0 4px; box-sizing: border-box; scroll-snap-align: start; text-align: center; }
-.article-paper .qwe-carousel img { width: 100%; max-width: 100%; height: auto; display: block; margin: 0 auto; border-radius: 10px; box-shadow: 0 1px 6px rgba(0,0,0,.10); border: none; }
-.article-paper .qwe-carousel img.qwe-portrait { width: 75%; max-width: 75%; }
-.qwe-carousel-hint { text-align: center; font-size: 12px; line-height: 18px; color: #8C8C8C; margin: 4px 0; }
-.qwe-carousel-hint .qwe-b { color: #3A8BE8; }
-.qwe-clip-holder { position: fixed; left: -100000px; top: 0; opacity: 0; pointer-events: none; }
-.article-paper table {
-  width: 100%; max-width: 100%; border-collapse: separate; border-spacing: 0;
-  margin: 8px 0 10px; font-size: 13px; line-height: 1.65; table-layout: fixed;
-  word-break: break-word; background: #fffcf7; border: 1px solid #eee7dd; border-radius: 10px; overflow: hidden;
+@container (max-width: 340px) {
+  .qwe-head, .qwe-bar, .qwe-footer { gap: 3px; padding-inline: 7px; }
+  .qwe-title { margin-left: 4px; }
+  .qwe-stage { padding: 0; }
+  .qwe-paper, .qwe-paper.qwe-phone { border-radius: 0; padding: 16px 13px 36px; }
+  .qwe-root .qwe-row .qwe-group { width: 100%; }
+  .qwe-root .qwe-bar button.qwe-button { padding-inline: 6px; }
 }
-.article-paper th, .article-paper td { color: #333; border: none; padding: 0; vertical-align: middle; text-align: center; }
-.article-paper th { color: #5c7d9b; background: #f5f0e8; font-size: 14px; font-weight: 800; border-bottom: 1px solid #eae2d7; padding: 10px 8px 9px; }
-.article-paper th + th { border-left: 1px solid #eae2d7; }
-.article-paper td { background: #fffcf7; padding: 10px 9px 11px; }
-.article-paper td + td { border-left: 1px solid #f0e9df; }
-.article-paper hr { border: 0; border-top: 1px solid #74aeef; width: 46px; margin: 32px auto; }
-/* 图注、小灰字、callout（对齐 qiuqiu.css） */
-.article-paper figcaption { color: #858585; font-size: 12px; line-height: 1.55; letter-spacing: 0.15px; text-align: left; margin: 0 auto 18px; }
-.article-paper small, .article-paper .muted { color: #a0a0a0; font-size: 12px; line-height: 1.65; letter-spacing: 0.2px; }
-.article-paper .callout, .article-paper .owc-callout {
-  box-sizing: border-box; background: #f6fafe; border: 0; border-left: 3px solid #3a8be8;
-  border-radius: 0; padding: 11px 14px; margin: 20px 0; overflow: hidden;
+@container (max-width: 260px) {
+  .qwe-bar, .qwe-head { flex-wrap: wrap; }
+  .qwe-logo, .qwe-copy .qwe-icon, .qwe-sync .qwe-icon { display: none; }
 }
-.article-paper .callout-title, .article-paper .owc-callout-title { color: #3a8be8; font-size: 14px; font-weight: 700; line-height: 1.6; margin: 0 0 5px; }
-.article-paper .callout p, .article-paper .owc-callout p { margin: 0 0 6px; font-size: 15px; }
-.article-paper .callout p:last-child, .article-paper .owc-callout p:last-child { margin-bottom: 0; }

@@ -1,223 +1,371 @@
 "use client";
 
-import "./qiuqiu.css";
 import "./layout.css";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { loadDraft, saveDraft } from "./draft-store";
-
-type Theme = readonly [id: string, name: string, accent: string, soft: string];
-const themes: Theme[] = [["qiuqiu", "秋秋同款", "#d9898e", "#f8f1f2"]];
-
-const sample = `![文章头图：公众号排版工作台](https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=1200&q=80)
-
-# 公众号排版全要素示例
-
-这是一段**导语**。紧跟 \`# \` 大标题之后的第一段会自动套用导语样式——字距收紧、段落间距更贴大标题。用它来写文章的一句话钩子，比正文主体更抓眼球。
-
-正文段落会两端对齐，行高 1.85、字号 17px，适合手机阅读。文字可以**加粗强调**、*斜体标注*、~~删除线表示已过时~~，还能混排\`行内代码\`（青绿底）和链接：[点我看秋秋编辑器](https://wangsiji.github.io/qiuqiu-wechat-editor/)。
-
----
-
-## 正文里的图片
-
-图片单独成行时自动通栏并带蓝色描边，居中排布：
-
-![示意图：排版流程](https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&q=80)
-
-如果图片是竖图（高大于宽），会按公众号惯例缩到 75% 宽居中，避免长图在手机上过高。图片也可以嵌在段落里当行内图：![inline](https://images.unsplash.com/photo-1521931961826-fe48677230a5?w=400&q=80) 这样随文字流动。
-
-#### 多图并排滑动
-
-**连续多行、每行一张图**（中间不加空行）会自动并排成**横向可滑动**的相册条——适合放长截图、对比图、过程分解。手机/网页都能左右滑动，微信里也保留：
-
-![滑动1](https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=900&q=80)
-![滑动2](https://images.unsplash.com/photo-1517180102446-f3ece451e9d8?w=900&q=80)
-![滑动3](https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=900&q=80)
-
-想回到单张通栏，就让图片之间有**空行**或一句话间隔即可。
-
----
-
-## 数据表格
-
-| 功能 | 写法 | 状态 |
-| --- | --- | --- |
-| 大章节标题 | \`# 标题\` | 自动编号 + 居中 |
-| 小节标题 | \`## 标题\` | 蓝色 + 序号前缀 |
-| 数据表格 | \`\\| 单元格 \\|\` | 画廊风格 |
-| 引用快讯 | \`> 内容\` | 黄底金线 |
-| 信息提示条 | \`> [!note]\` | 蓝底蓝线 |
-
----
-
-## 列表
-
-无序列表和有序列表都支持，还能多级缩进：
-
-- 三级标题 \`### 小节\` 是更细的结构层级
-- 列表项里的**强调**、*斜体*、\`代码\`、[链接](https://example.com) 都能内联渲染
-- 嵌套用两空格缩进：
-  - 外层：两级子项
-    - 内层：三级子项
-- 每项一个段落，微信后台粘贴不出乱码
-
-有序列表换个图标：
-
-1. 先明确文章要传达的关键信息
-2. 再用 \`# / ## / ###\` 勾出结构骨架
-3. 最后补图片、表格、引用和代码
-4. 点击右上角「复制到公众号」一键完成
-
----
-
-## 引用与提示条
-
-> 这是引用块：浅黄底 + 金色左竖线，适合放「摘要」或「强调某段观点」。连续几行都写 \`>\` 会合成一整块。
-
-> [!note] 信息提示
-> Callout 用 \`> [!note] 标题\` 开头，正文写在下几行。视觉上是浅蓝底 + 蓝色左线，标题行蓝字加粗。适合放「工具提示」「重点解释」这类信息。
-
-> [!warning] 特别注意
-> warning 类型会显示不同的标题文字。可用的类型有 note / tip / warning / info / important / success / question / example / danger / caution / quote，都用同一个蓝底信息条承载。
-
----
-
-## 代码块
-
-行内代码、代码块都能用。代码块深色底 + 等宽字体，自动换行：
-
-\`\`\`javascript
-const editor = {
-  name: "秋秋公众号排版",
-  support: ["封面图", "章节编号", "表格", "引用", "Callout", "代码块"],
-};
-console.log(editor.support.length); // 16
-\`\`\`
-
----
-
-## 分隔线
-
-分隔线用 \`---\`，是一段居中的细细蓝色短线，用于不设小标题时的内容分节。它不依赖任何容器，粘贴进公众号不会触发拆行。
-
----
-
-# 排版参数速查
-
-上面演示了每种写法长什么样，下面这张表把每种元素的**字号、字重、颜色、行高**列清楚——它不是示例文案，而是当前这套排版内核实际用的数值（完整定义见代码里 \`lib/wechat.ts\` 的常量）。
-
-| 元素 | 写法 | 字号 | 字重 | 颜色 | 行高 |
-| --- | --- | --- | --- | --- | --- |
-| 正文段落 | 直接写 | 17px | 默认 | #333333 | 31px |
-| 导语（紧跟 \`#\` 标题） | 第一段 | 17px | 默认 | #333333 | 31px |
-| 章节数字 | \`# 标题\` | 60px | 700 | #D9898E 粉 | 66px |
-| 章节标题 | \`# 标题\` | 19px | 800 | #D9898E 粉 | 28px |
-| 小节标题 | \`## 标题\` | 17px | 800 | #3A8BE8 蓝 | 27px |
-| 三级小节 | \`### 标题\` | 16px | 700 | #3A8BE8 蓝 | 23px |
-| 列表项 | \`- /\`\`1.\` | 16px | 默认 | #333333 | 30px |
-| 表格表头 | 表首行 | 14px | 800 | #5C7D9B 灰蓝 | 23px |
-| 表格正文 | 表 | 13px | 400 | #333333 | 21px |
-| 引用快讯 | \`> 内容\` | 15px | 默认 | #333333 | 28px |
-| 提示条 | \`> [!type]\` | 15px | 标题700 | #3A8BE8 蓝 | 1.6 |
-| 行内代码 | \`代码\` | 0.88em | 默认 | #12A98D 青 | 1.5 |
-| 代码块 | \`\`\` 代码 \`\`\` | 13px | 400 | #E8EEF5 浅字/深底 | 21px |
-| 链接 | [文字](网址) | 随段 | 500 | #16B99A 绿 | — |
-| 删除线 | \`~~文字~~\` | 随段 | 默认 | #3A8BE8 蓝 | — |
-
-**配色速记**：正文字灰 #333、一二三级标题为粉 #D9898E → 蓝 #3A8BE8 递进；强调与链接用青绿 #16B99A；行内代码青底 #12A98D / 浅青底 #F1FAF8；代码块深色 #171A1F；引用金黄 #DB7A0E + 浅黄底 #FEF9EA；提示条蓝 #3A8BE8 + 浅蓝底 #F6FAFE；表格表头灰蓝 #5C7D9B + 米白底。
-
----
-
-# 关于这份示例
-
-上面把 7 大类能力 + \`排版参数速查\` 都过了一遍：**章节与导语、正文图片与竖图、数据表格、有序/无序/嵌套列表、引用与 Callout 提示条、行内代码与代码块、分隔线**。想改字号或颜色，直接编辑 \`lib/wechat.ts\` 里对应的常量（正文 \`BODY\`、章节 \`chapter()\`、小节 \`section()\`、列表 \`LIST_LI\`、表格 \`tableHtml()\`、代码 \`codeHtml()\`、引用 \`QUOTE_LINE\`、提示条 \`CALLOUT_*\`、链接 \`LINK_STYLE\` 等），保存后预览与复制到公众号都会同步生效。`;
-
-import { render } from "../lib/render";
+import type { EditorView } from "@codemirror/view";
+import { redo, undo } from "@codemirror/commands";
+import {
+  ArrowLeftRight, Bold, Check, ChevronDown, CircleAlert, CloudCheck, CodeXml, Columns2,
+  Copy, Download, Ellipsis, Eye, FilePlus2, FileText, Heading2, Heading3, Image as ImageIcon,
+  Italic, Link2, List, ListOrdered, Minus, Monitor, PenLine, Quote, Redo2, SlidersHorizontal,
+  Smartphone, Strikethrough, Table2, Undo2, Upload, X,
+} from "./icons";
+import type { LucideIcon } from "lucide-react";
+import { loadDraft, saveDraft, type Draft } from "./draft-store";
+import { createEditor, insert, insertBlock, insertLink, prefixLines, wrap } from "./editor";
+import { cover, sample } from "./sample";
 import { renderWechat } from "../lib/wechat";
-import { copyRichText, detectPortrait, imageSrcs, isPortrait } from "../lib/client";
+import { copyRichText, isPortrait } from "../lib/client";
 
-// 旧默认示例内容特征：带手写编号“# 1、”。检测到这类历史草稿时重置为新示例，
-// 避免用户看到旧模板排版；用户自己写的正文（不含该特征）不受影响。
-const OLD_SAMPLE_MARKER = "# 1、认识你的 AI 工作台";
+// The standalone build embeds the illustration without putting base64 in the draft.
+declare const __OFFLINE_COVER__: string;
+const illustration = typeof __OFFLINE_COVER__ === "string" ? __OFFLINE_COVER__ : cover;
+const themes = [
+  { id: "sky", name: "晴空蓝", color: "#386bf4" },
+  { id: "qiuqiu", name: "秋秋粉", color: "#d9898e" },
+  { id: "style2", name: "翠微绿", color: "#5e8034" },
+];
+const modes = [
+  { id: "edit", name: "编辑", Icon: PenLine },
+  { id: "split", name: "分栏", Icon: Columns2 },
+  { id: "preview", name: "预览", Icon: Eye },
+] as const;
+type Mode = typeof modes[number]["id"];
+const initial: Draft = { value: sample, palette: "sky", size: 16, spacing: 1.8 };
+const table = "| 项目 | 说明 |\n| --- | --- |\n| 内容 | 内容 |";
+
+type Tool = [string, LucideIcon, (view: EditorView) => void];
+const formatting: (Tool | null)[] = [
+  ["撤销", Undo2, undo], ["重做", Redo2, redo], null,
+  ["二级标题", Heading2, v => prefixLines(v, "## ")],
+  ["三级标题", Heading3, v => prefixLines(v, "### ")],
+  ["加粗", Bold, v => wrap(v, "**", "重点文字")],
+  ["斜体", Italic, v => wrap(v, "*", "斜体文字")],
+  ["删除线", Strikethrough, v => wrap(v, "~~", "文字")], null,
+  ["引用", Quote, v => prefixLines(v, "> ")],
+  ["无序列表", List, v => prefixLines(v, "- ")],
+  ["有序列表", ListOrdered, v => prefixLines(v, "1. ")], null,
+  ["链接", Link2, v => insertLink(v, false)],
+  ["图片", ImageIcon, v => insertLink(v, true)],
+  ["表格", Table2, v => insertBlock(v, table)],
+  ["行内代码", CodeXml, v => wrap(v, "`", "代码")],
+  ["分隔线", Minus, v => insertBlock(v, "---")],
+];
+
+function wordCount(text: string) {
+  return text.replace(/!\[.*?\]\(.*?\)/g, "").replace(/\]\(.*?\)/g, "]")
+    .match(/[\u3400-\u9fff]|[\w-]*[a-zA-Z0-9][\w-]*/g)?.length ?? 0;
+}
+
+function scrollWith(source: HTMLElement, target: HTMLElement) {
+  const max = source.scrollHeight - source.clientHeight;
+  if (max > 0) target.scrollTop = source.scrollTop / max * (target.scrollHeight - target.clientHeight);
+}
 
 export default function Home() {
-  const [md, setMd] = useState(sample);
-  const [tid, setTid] = useState("qiuqiu");
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
-  const [notice, setNotice] = useState("");
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<EditorView | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const theme = themes.find((item) => item[0] === tid) || themes[0];
-  const html = useMemo(() => render(md), [md]);
+  const confirm = useRef<HTMLDialogElement>(null);
+  const [draft, setDraft] = useState(initial);
+  const [saved, setSaved] = useState<Draft | null>(null);
+  const [failure, setFailure] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [history, setHistory] = useState({ undo: false, redo: false });
+  const [mode, setMode] = useState<Mode>("split");
+  const [phone, setPhone] = useState(false);
+  const [sync, setSync] = useState(true);
+  const [menu, setMenu] = useState<"theme" | "style" | "file" | null>(null);
+  const [pending, setPending] = useState({ name: "", text: "" });
+  const [toast, setToast] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [portraits, setPortraits] = useState(new Set<string>());
+  const theme = themes.find(t => t.id === draft.palette) ?? themes[0];
+  const md = draft.value;
+  const count = useMemo(() => wordCount(md), [md]);
+  const html = useMemo(() => {
+    const rendered = renderWechat(draft.value, { ...draft, portrait: portraits });
+    return illustration === cover ? rendered : rendered.replaceAll(`src="${cover}"`, `src="${illustration}"`);
+  }, [draft, portraits]);
 
-  // 挂载时异步读回草稿（IndexedDB）。
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    void loadDraft().then((draft) => {
-      if (draft && !draft.includes(OLD_SAMPLE_MARKER)) setMd(draft);
-    });
+    let alive = true;
+    async function start() {
+      const existing = await loadDraft().catch(() => {
+        if (alive) setFailure(true);
+      });
+      if (!alive || !host.current) return;
+      const current = existing ? {
+        value: existing.value,
+        palette: themes.find(t => t.id === existing.palette)?.id ?? "qiuqiu",
+        size: existing.size ?? 17, spacing: existing.spacing ?? 1.8,
+      } : initial;
+      setDraft(current);
+      if (existing) setSaved(current);
+      editor.current = createEditor(host.current, current.value, (value, undo, redo) => {
+        setDraft(prev => ({ ...prev, value }));
+        setHistory({ undo, redo });
+      });
+      setReady(true);
+    }
+    void start();
+    return () => {
+      alive = false;
+      editor.current?.destroy();
+      editor.current = null;
+    };
   }, []);
 
-  // 防抖 300ms 自动保存草稿（IndexedDB）。
   useEffect(() => {
-    const timer = window.setTimeout(() => { void saveDraft(md); }, 300);
-    return () => window.clearTimeout(timer);
-  }, [md]);
-
-  // 竖图（高 > 宽）在预览里也按 75% 宽显示，与复制到公众号的效果保持一致。
-  useEffect(() => {
-    const paper = document.querySelector<HTMLElement>(".article-paper");
-    if (!paper) return;
-    let cancelled = false;
-    const apply = (img: HTMLImageElement) => {
-      if (cancelled || !isPortrait(img)) return;
-      // 竖图按公众号规范缩 75% 宽：走 CSS 类（Obsidian 审核禁内联 style）
-      img.classList.add("qwe-portrait");
+    if (!ready || failure || draft === saved) return;
+    let active = true;
+    const persist = () => {
+      void saveDraft(draft).then(() => {
+        if (active) setSaved(draft);
+      }).catch(() => { if (active) setFailure(true); });
     };
-    for (const img of Array.from(paper.querySelectorAll<HTMLImageElement>("img"))) {
-      if (img.complete) apply(img);
-      else img.addEventListener("load", () => apply(img), { once: true });
-    }
+    const timer = window.setTimeout(persist, 300);
+    const flush = () => { if (document.hidden) persist(); };
+    document.addEventListener("visibilitychange", flush);
     return () => {
-      cancelled = true;
+      active = false;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", flush);
     };
+  }, [ready, failure, draft, saved]);
+
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 800px)");
+    function resize() {
+      setMode(old => narrow.matches && old === "split" ? "edit" : old);
+    }
+    resize();
+    narrow.addEventListener("change", resize);
+    return () => narrow.removeEventListener("change", resize);
+  }, []);
+
+  useEffect(() => {
+    const left = editor.current?.scrollDOM;
+    const right = stage.current;
+    if (!left || !right || !sync || mode !== "split") return;
+    let lastTarget: HTMLElement | null = null;
+    let lastTop = -1;
+    function relay(source: HTMLElement, target: HTMLElement) {
+      if (lastTarget === source && lastTop === source.scrollTop) return;
+      scrollWith(source, target);
+      lastTarget = target;
+      lastTop = target.scrollTop;
+    }
+    const forward = () => relay(left, right);
+    const backward = () => relay(right, left);
+    left.addEventListener("scroll", forward);
+    right.addEventListener("scroll", backward);
+    return () => {
+      left.removeEventListener("scroll", forward);
+      right.removeEventListener("scroll", backward);
+    };
+  }, [ready, mode, sync]);
+
+  useEffect(() => {
+    const images = Array.from(paper.current?.querySelectorAll("img") ?? []);
+    const measure = () => {
+      const next = new Set(images.filter(isPortrait).map(img => img.getAttribute("src")!));
+      setPortraits(prev => prev.size === next.size && [...next].every(src => prev.has(src)) ? prev : next);
+    };
+    for (const img of images) img.addEventListener("load", measure);
+    measure();
+    return () => { for (const img of images) img.removeEventListener("load", measure); };
   }, [html]);
 
-  const add = (text: string) => {
-    const editor = ref.current;
-    if (!editor) return;
-    const start = editor.selectionStart;
-    const end = editor.selectionEnd;
-    setMd(md.slice(0, start) + text + md.slice(end));
-  };
-  const copy = async () => {
-    // 微信导出：直接从 Markdown 生成全内联 HTML（不用 getComputedStyle 抄预览样式，
-    // 避免微信后台清洗预览 DOM 导致样式漂移，见网页版 GPT 评审）
-    // 竖图比例只有浏览器知道，复制前先量一次；图片多已在预览里缓存，很快。
-    const portrait = await detectPortrait(imageSrcs(md));
-    const copyHtml = renderWechat(md, { portrait });
-    // 外链图片计数直接解析导出 HTML，避免预览与导出两个 DOM 不一致
-    const externalImages = (copyHtml.match(/<img[^>]+src="https?:/g) || []).length;
-    try {
-      await copyRichText(copyHtml);
-      setCopyStatus("copied");
-      setNotice(externalImages ? `已复制；${externalImages} 张外链图片可能需要先上传到公众号素材库` : "已复制富文本，可直接粘贴到公众号");
-    } catch {
-      setCopyStatus("error");
-      setNotice("复制富文本失败，请使用最新版 Chrome 或 Safari");
-    }
-    window.setTimeout(() => setCopyStatus("idle"), 1800);
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (e: PointerEvent) => {
+      if (!(e.target as Element).closest(".dropdown")) setMenu(null);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(null); };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => { setToast(""); setCopied(false); }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    const left = editor.current?.scrollDOM;
+    const right = stage.current;
+    if (!left || !right || !sync || mode === next) return;
+    const source = mode === "preview" ? right : left;
+    const ratio = source.scrollTop / Math.max(1, source.scrollHeight - source.clientHeight);
+    const target = source === right ? left : right;
+    requestAnimationFrame(() => { target.scrollTop = ratio * (target.scrollHeight - target.clientHeight); });
   };
 
-  return <main className="editor-shell">
+  const copy = async () => {
+    if (!paper.current) return;
+    const images = Array.from(paper.current.querySelectorAll("img"));
+    const missing = images.filter(img => !img.naturalWidth).length;
+    try {
+      await copyRichText(html);
+      setCopied(true);
+      setToast(missing ? `已复制，有 ${missing} 张图片未加载，请检查图片地址` :
+        images.length ? "已复制富文本，粘贴后请核对图片，必要时上传到素材库" : "已复制富文本，可粘贴到公众号后台");
+    } catch {
+      setToast("无法复制，请检查浏览器的剪贴板权限");
+    }
+  };
+
+  const replace = (name: string, text: string) => {
+    setMenu(null);
+    setPending({ name, text });
+    confirm.current?.showModal();
+  };
+  const apply = () => {
+    const view = editor.current;
+    if (!view) return;
+    insert(view, pending.text, 0, 0, { from: 0, to: view.state.doc.length });
+    view.scrollDOM.scrollTop = 0;
+    if (stage.current) stage.current.scrollTop = 0;
+    if (mode === "preview") setMode("edit");
+    confirm.current?.close();
+    view.focus();
+  };
+  const download = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+    const title = md.match(/^#\s+(.+)$/m)?.[1] || "公众号草稿";
+    link.download = title.replace(/[\\/:*?"<>|]/g, "-").slice(0, 90) + ".md";
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+
+  return <main className="editor-shell" data-mode={mode}>
     <header className="topbar">
-      <div className="brand-lockup"><div className="brand-mark">秋</div><div><div className="brand-name">秋秋编辑器</div><div className="brand-subtitle">公众号 Markdown 排版工作台</div></div></div>
-      <div className="top-actions"><span className="copy-notice" style={{ maxWidth: 300, overflow: "hidden", color: "#718296", fontSize: 10, textOverflow: "ellipsis", whiteSpace: "nowrap" }} aria-live="polite">{notice}</span><button className="quiet-button" onClick={() => setMd(sample)} aria-label="恢复示例 Markdown">恢复示例</button><button className="quiet-button" onClick={() => file.current?.click()} aria-label="导入 Markdown 文件">导入 Markdown</button><input ref={file} hidden type="file" accept=".md,.markdown,.txt" aria-label="Markdown 文件" onChange={(event) => { const selected = event.target.files?.[0]; if (selected) { void selected.text().then(setMd); } }} /><button className="copy-button" onClick={() => { void copy(); }} aria-label="复制排版后的内容到公众号">{copyStatus === "copied" ? "已复制 ✓" : copyStatus === "error" ? "复制失败" : "复制到公众号"}</button></div>
+      <div className="brand">
+        <span className="brand-icon" />
+        <h1>秋秋公众号编辑器</h1>
+        <span className={failure ? "save failed" : "save"} role="status">
+          {failure ? <CircleAlert size={16}/> : <CloudCheck size={17}/>}
+          {failure ? "保存失败，请导出" : !ready ? "读取中" : saved === draft ? "已自动保存" : "保存中"}
+        </span>
+      </div>
+      <div className="modes segments" role="group" aria-label="工作区视图">
+        {modes.map(({ id, name, Icon }) => <button key={id} className={id} aria-pressed={mode === id}
+          onClick={() => changeMode(id)}><Icon size={16}/>{name}</button>)}
+      </div>
+      <div className="actions">
+        <input hidden type="file" accept=".md,.markdown,.txt" ref={file} aria-label="Markdown 文件"
+          onChange={async e => {
+            const selected = e.target.files?.[0];
+            e.target.value = "";
+            if (!selected) return;
+            try { replace("导入 " + selected.name, await selected.text()); }
+            catch { setToast("文件读取失败，请选择 Markdown 或文本文件"); }
+          }}/>
+        <button className="import" title="导入 Markdown" aria-label="导入 Markdown 文件"
+          disabled={!ready} onClick={() => file.current?.click()}><Upload size={17}/><span>导入</span></button>
+        <button className="export" title="导出 Markdown" aria-label="导出 Markdown 文件"
+          disabled={!ready} onClick={download}><Download size={17}/><span>导出</span></button>
+        <div className="dropdown">
+          <button className="icon" aria-label="更多文件操作" title="更多文件操作" aria-expanded={menu === "file"}
+            onClick={() => setMenu(menu === "file" ? null : "file")}><Ellipsis size={19}/></button>
+          {menu === "file" && <div className="popover files">
+            <button disabled={!ready} onClick={() => replace("新建空白稿", "")}><FilePlus2/>新建空白稿</button>
+            <button disabled={!ready} onClick={() => replace("恢复示例", sample)}><FileText/>恢复示例</button>
+          </div>}
+        </div>
+        <i className="separator"/>
+        <button className="primary copy" onClick={copy} disabled={!ready || !html} aria-label="复制到公众号">
+          {copied ? <Check size={17}/> : <Copy size={17}/>}
+          <span>{copied ? "已复制" : <>复制<span className="wide">到公众号</span></>}</span>
+        </button>
+      </div>
     </header>
+
     <section className="workspace">
-      <aside className="editor-panel"><div className="panel-heading"><div><span className="eyebrow">WRITE</span><h1>Markdown 草稿</h1></div><span className="save-dot">已自动保存</span></div><div className="toolbar" aria-label="Markdown 工具栏"><button onClick={() => add("**重点文字**")} aria-label="插入加粗文本" title="加粗">B</button><button onClick={() => add("# 一级标题\n\n")} aria-label="插入一级标题" title="一级标题">H1</button><button onClick={() => add("> 引用\n")} aria-label="插入引用" title="引用">❞</button><button onClick={() => add("- 列表项\n")} aria-label="插入无序列表" title="无序列表">☷</button></div><textarea ref={ref} className="markdown-editor" value={md} onChange={(event) => setMd(event.target.value)} spellCheck={false} aria-label="Markdown 草稿编辑区" /><div className="editor-footer"><span>{md.length} 字符</span><span>实时预览</span></div></aside>
-      <section className="preview-panel"><div className="preview-heading"><div><span className="eyebrow">PREVIEW</span><h2>公众号预览</h2></div><span className="preview-status"><i />实时同步</span></div><div className="preview-stage"><article className="article-paper" style={{ "--accent": theme[2], "--soft": theme[3] } as React.CSSProperties} dangerouslySetInnerHTML={{ __html: html }} /></div></section>
-      <aside className="theme-panel"><div className="panel-heading compact"><div><span className="eyebrow">THEME</span><h2>主题</h2></div></div>{themes.map((item) => <button key={item[0]} className={`theme-card ${item[0] === tid ? "selected" : ""}`} onClick={() => setTid(item[0])} aria-pressed={item[0] === tid} aria-label={`选择主题：${item[1]}`}><span className="theme-swatch" style={{ background: item[2] }} /><span><strong>{item[1]}</strong><small>当前可用主题</small></span><b>{item[0] === tid ? "✓" : ""}</b></button>)}<div className="theme-note">✦ 更多主题开发中<br /><small>后续可添加 AI、读书和生活方式主题。</small></div></aside>
+      <section className="editor-panel" aria-label="Markdown 草稿">
+        <div className="toolbar rail" role="group" aria-label="Markdown 工具栏">
+          {formatting.map((tool, i) => {
+            if (!tool) return <i key={i} className="separator"/>;
+            const [name, Icon, run] = tool;
+            return <button key={name} className="icon" title={name} aria-label={name}
+              disabled={!ready || (name === "撤销" && !history.undo) || (name === "重做" && !history.redo)}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => { if (editor.current) { run(editor.current); editor.current.focus(); } }}>
+              <Icon size={name.includes("标题") ? 21 : 18}/>
+            </button>;
+          })}
+        </div>
+        <div ref={host} className="editor-host"/>
+        <footer className="stats">
+          {failure && <span className="failed">未保存，请导出</span>}
+          <span className="format"><FileText size={14}/> Markdown</span>
+          <i className="separator"/><span>{count} 字</span>
+          {!failure && <span>约 {Math.ceil(count / 400)} 分钟阅读</span>}
+          <button className="sync" aria-pressed={sync} title="按滚动进度同步编辑和预览" onClick={() => setSync(!sync)}>
+            <ArrowLeftRight size={14}/>同步滚动<i/>
+          </button>
+        </footer>
+      </section>
+
+      <section className="preview-panel" aria-label="公众号预览">
+        <div className="preview-bar rail">
+          <h2><Eye size={18}/>公众号预览</h2>
+          <div className="segments devices" role="group" aria-label="预览宽度">
+            <button title="电脑预览" aria-label="电脑预览" aria-pressed={!phone} onClick={() => setPhone(false)}><Monitor size={16}/></button>
+            <button title="手机预览" aria-label="手机预览" aria-pressed={phone} onClick={() => setPhone(true)}><Smartphone size={16}/></button>
+          </div>
+          <i className="separator"/>
+          <div className="dropdown">
+            <button className="theme" aria-label="排版主题" aria-expanded={menu === "theme"}
+              onClick={() => setMenu(menu === "theme" ? null : "theme")}>
+              <i style={{ background: theme.color }}/>{theme.name}<ChevronDown size={14}/>
+            </button>
+            {menu === "theme" && <div className="popover themes">
+              {themes.map(t => <button key={t.id} aria-pressed={t.id === theme.id}
+                onClick={() => {
+                  if (theme.id !== t.id) setDraft({ ...draft, palette: t.id, size: t.id === "sky" ? 16 : 17 });
+                  setMenu(null);
+                }}>
+                <i style={{ background: t.color }}/>{t.name}{theme.id === t.id && <Check size={16}/>}
+              </button>)}
+            </div>}
+          </div>
+          <div className="dropdown">
+            <button className="icon" title="排版设置" aria-label="排版设置" aria-expanded={menu === "style"}
+              onClick={() => setMenu(menu === "style" ? null : "style")}><SlidersHorizontal size={17}/></button>
+            {menu === "style" && <div className="popover settings">
+              <div>正文字号 <span>px</span></div>
+              <div className="segments">{[15, 16, 17, 18].map(size => <button key={size} aria-pressed={size === draft.size}
+                onClick={() => setDraft({ ...draft, size })}>{size}</button>)}</div>
+              <div>正文行距 <span>倍</span></div>
+              <div className="segments">{[1.6, 1.8, 2].map(spacing => <button key={spacing} aria-pressed={spacing === draft.spacing}
+                onClick={() => setDraft({ ...draft, spacing })}>{spacing.toFixed(1)}</button>)}</div>
+            </div>}
+          </div>
+        </div>
+        <div className="preview-stage" ref={stage}>
+          <article className={"article-paper" + (phone ? " phone" : "")} ref={paper}
+            dangerouslySetInnerHTML={{ __html: html }}/>
+        </div>
+      </section>
     </section>
+    <dialog ref={confirm} aria-labelledby="operation">
+      <h2 id="operation">{pending.name}</h2>
+      <p>这会替换当前草稿。可以先导出 Markdown 留存，替换后也可在本页撤销。</p>
+      <div><button onClick={() => confirm.current?.close()}>取消</button>
+        <button className="primary" onClick={apply}>确认替换</button></div>
+    </dialog>
+    {toast && <div className="toast" role="status">{toast}<button aria-label="关闭提示"
+      onClick={() => { setToast(""); setCopied(false); }}><X size={14}/></button></div>}
   </main>;
 }

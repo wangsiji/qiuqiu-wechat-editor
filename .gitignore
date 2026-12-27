@@ -2,6 +2,7 @@
 
 # dependencies
 /node_modules
+/obsidian-plugin/node_modules/
 /.pnp
 .pnp.*
 .yarn/*

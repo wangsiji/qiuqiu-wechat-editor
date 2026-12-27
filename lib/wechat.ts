@@ -28,6 +28,11 @@ export type Palette = {
 };
 
 export const PALETTES: Record<string, Palette> = {
+  sky: {
+    accent: "#202B42", accentSoft: "#3266CF", link: "#3266CF", code: "#345EB5", codeBg: "#EFF5FF",
+    calloutBg: "#F2F6FF", quote: "#6694F7", quoteBg: "#F2F6FF",
+    tableHead: "#345EB5", tableHeadBg: "#EAF2FF", tableBg: "#FAFCFF", divide: "#91B5FA", label: "晴空蓝",
+  },
   qiuqiu: {
     accent: "#D9898E", accentSoft: "#3A8BE8", link: "#16B99A", code: "#12A98D", codeBg: "#F1FAF8",
     calloutBg: "#F6FAFE",
@@ -71,15 +76,9 @@ function wechatInline(s: string, accent?: string): string {
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m: string, label: string, href: string) => '<a href="' + escapeHtml(safeUrl(href)) + '" style="' + LINK_STYLE() + '">' + label + '</a>');
 }
 
-const BODY =
-  "margin:16px 0;padding:0;font-size:17px;line-height:31px;letter-spacing:.25px;color:#333333;" +
-  "text-align:justify;overflow-wrap:break-word;" +
-  "font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Helvetica Neue',Arial,sans-serif;";
-
-// 导语：紧跟 h1 之后的第一个段落，间距收紧、字距微调（同 h1 + p 规则）。
-const LEAD_BODY =
-  "margin:8px 0 20px;padding:0;font-size:17px;line-height:31px;letter-spacing:.2px;color:#333333;" +
-  "text-align:justify;overflow-wrap:break-word;" +
+const paragraphStyle = (size: number, spacing: number, lead: boolean) =>
+  `margin:${lead ? "8px 0 20px" : "16px 0"};padding:0;font-size:${size}px;line-height:${Math.round(size * spacing)}px;` +
+  `letter-spacing:${lead ? ".2" : ".25"}px;color:#333333;text-align:justify;overflow-wrap:break-word;` +
   "font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Helvetica Neue',Arial,sans-serif;";
 
 // Callout 信息条：浅底 + 强调色左线。微信不支持自由容器，按规格用每条
@@ -114,6 +113,8 @@ const section = (prefix: string, titleHtml: string) =>
 // 图片实际比例只有浏览器知道，故由调用方量好后通过 portrait 传入。
 const imageHtml = (src: string, alt: string, isCover = false, isPortrait = false) => {
   const width = isPortrait ? "75%" : "100%";
+  const border = CUR === PALETTES.sky ? "border:none;border-radius:8px;"
+    : isCover ? "border:none;border-radius:0;" : "border:1px solid " + CUR.accentSoft + ";border-radius:0;";
   return (
     '<img src="' +
     escapeHtml(imgSrc(src)) +
@@ -124,7 +125,7 @@ const imageHtml = (src: string, alt: string, isCover = false, isPortrait = false
     ";max-width:" +
     width +
     ";height:auto;margin:18px auto 10px;" +
-    (isCover ? "border:none;border-radius:0;" : "border:1px solid " + CUR.accentSoft + ";border-radius:0;") +
+    border +
     '"/>'
   );
 };
@@ -251,22 +252,45 @@ const QUOTE_LINE = () =>
   "margin:0;padding:3px 12px;font-size:15px;line-height:28px;color:#333333;" +
   "text-align:left;border-left:3px solid " + CUR.quote + ";";
 const quoteHtml = (rows: string[]) =>
-  rows
+  CUR === PALETTES.sky
+    ? '<p style="margin:20px 0;padding:13px 16px;border-left:3px solid ' + CUR.quote +
+      ';background:' + CUR.quoteBg + ';color:#495D7E;font-size:15px;line-height:1.9;border-radius:0 6px 6px 0;">' +
+      rows.map(row => wechatInline(row)).join("<br>") + "</p>"
+    : rows
     .map((q) => '<p style="' + QUOTE_LINE() + ';background:' + CUR.quoteBg + '">' + wechatInline(q) + "</p>")
     .join("");
 
 // 逐行块级解析（预览渲染器同一套逻辑，但输出微信专用 HTML）
 export function renderWechat(
   md: string,
-  options: { portrait?: ReadonlySet<string>; palette?: string } = {}
+  options: { portrait?: ReadonlySet<string>; palette?: string; size?: number; spacing?: number; noteTitle?: string } = {}
 ): string {
-  CUR = PALETTES[options.palette || "qiuqiu"] || PALETTES.qiuqiu;
+  CUR = options.palette && Object.prototype.hasOwnProperty.call(PALETTES, options.palette)
+    ? PALETTES[options.palette] : PALETTES.qiuqiu;
+  const size = options.size && [15, 16, 17, 18].includes(options.size) ? options.size : 17;
+  const spacing = options.spacing && [1.6, 1.8, 2].includes(options.spacing) ? options.spacing : 1.8;
+  const body = paragraphStyle(size, spacing, false);
+  const lead = paragraphStyle(size, spacing, true);
   const portraitSrcs = options.portrait;
   const lines = md.split(/\r?\n/);
-  const legacy = /^#{6}\s+(\d+)$/.test(lines.join("\n")) ||
-    lines.some((l) => /^#{1,2}\s+\d+[、.．)）（：]/.test(l));
+  // Obsidian 的文件名是纯文本。独立 Markdown 稿件用开头的 # 作为文章标题。
+  const first = lines.findIndex(line => line.trim());
+  const explicit = lines[first]?.match(/^#\s+(.+)$/)?.[1].trim();
+  const noteTitle = options.noteTitle?.trim();
+  const title = noteTitle ? escapeHtml(noteTitle) : explicit ? wechatInline(explicit, CUR.accent) : "";
+  if (explicit && (!noteTitle || explicit === noteTitle)) lines[first] = "";
 
-  let out = "";
+  // 标题和代码示例中的数字不参与正文的旧模板判断。
+  let inCode = false;
+  const legacy = lines.some(line => {
+    if (/^\s*```/.test(line)) inCode = !inCode;
+    return !inCode && /^#{2,3}\s+\d+[、.．)）（：]/.test(line);
+  });
+
+  let out = title
+    ? '<p style="margin:0 0 18px;font-size:25px;line-height:1.5;letter-spacing:.2px;text-wrap:balance;font-weight:800;color:' +
+      CUR.accent + ';">' + title + '</p>'
+    : "";
   let imageCount = 0;
   let paragraph: string[] = [];
   let codeBlock: string[] | null = null;
@@ -274,14 +298,14 @@ export function renderWechat(
   let listRows: Array<{ ordered: boolean; depth: number; text: string }> = [];
   let chapterNo = 0;
   let sectionNo = 0;
-  // 紧跟 h1 之后的第一个正文段用导语样式（h1 + p 规则）。
+  // 紧跟二级章节标题的第一个正文段使用导语样式。
   let pendingLead = false;
   // 正在收集的 callout（> [!类型] 标题）。null = 不在 callout 内。
   let callout: { title: string; rows: string[] } | null = null;
 
   const flushParagraph = () => {
     if (paragraph.length) {
-      out += '<p style="' + (pendingLead ? LEAD_BODY : BODY) + '">' + wechatInline(paragraph.join(" ")) + "</p>";
+      out += '<p style="' + (pendingLead ? lead : body) + '">' + wechatInline(paragraph.join(" ")) + "</p>";
       paragraph = [];
       pendingLead = false;
     }
@@ -392,20 +416,21 @@ export function renderWechat(
     } else if (heading) {
       flush();
       const level = heading[1].length;
-      const text = wechatInline(heading[2], level === 1 ? CUR.accent : level === 2 ? CUR.accentSoft : undefined);
-      const handNum = level <= 2 ? heading[2].match(/^\s*(\d+(?:\.\d+)?)\s*[、.．)）（：]\s*(.+)$/) : null;
-      if (!legacy && level === 1 && !handNum) {
+      const text = wechatInline(heading[2], level <= 2 ? CUR.accent : level === 3 ? CUR.accentSoft : undefined);
+      const numbered = /^\s*\d+(?:\.\d+)?\s*[、.．)）（：]\s*.+$/.test(heading[2]);
+      if (level === 2 && !legacy && !numbered) {
         chapterNo += 1;
         sectionNo = 0;
         out += chapter(chapterNo, text);
         pendingLead = true;
-      } else if (!legacy && level === 2 && !handNum) {
+      } else if (level === 3 && !legacy && !numbered) {
         sectionNo += 1;
         out += section(chapterNo > 0 ? chapterNo + "." + sectionNo + "｜" : String(sectionNo).padStart(2, "0") + "｜", text);
       } else {
-        out += '<p style="' + (level === 1
+        // 旧稿里其他 # 保留文字，不占用 ## 的章节号。
+        out += '<p style="' + (level <= 2
           ? "margin:8px auto 24px;text-align:center;font-size:19px;line-height:28px;font-weight:800;color:" + CUR.accent + ";"
-          : level === 2
+          : level === 3
             ? "margin:28px 0 12px;font-size:17px;line-height:27px;font-weight:800;color:" + CUR.accentSoft + ";text-align:left;"
             : "margin:24px 0 10px;font-size:16px;line-height:23px;font-weight:700;color:" + CUR.accentSoft + ";text-align:left;") + '">' + text + "</p>";
       }

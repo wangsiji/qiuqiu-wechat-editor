@@ -2,11 +2,13 @@
 
 # 秋秋公众号编辑器 · QiuQiu WeChat Editor
 
+统一命名与开发规则见[开发规范](../README.md)。产品需求、验证和接手点见[独立产品项目页](../../wsj-second-brain/02-Projects/独立产品.md)。
+
 **Markdown → 公众号精美排版，一键所见即所得。**
 
 > **English / Description.** QiuQiu WeChat Editor turns Markdown into WeChat-friendly rich content with a live preview and a one-click export. It renders numbered sections, multi-image carousels, portrait-aware image sizing, nested lists, data tables and callout blocks, then inlines every style so pasting into the WeChat editor keeps the layout exactly as previewed. The same rendering kernel powers both the web workbench and the Obsidian plugin, so what you see is what you publish. Fully open source (MIT) — installable in Obsidian from Community Plugins, or used in any browser.
 
-自动章节号 · 图片轮播 / 竖图自适应 · 嵌套列表 · 数据表格 · Callout —— 生成全内联样式，粘贴微信后台**不丢格式**。
+自动章节号 · 图片轮播 / 竖图自适应 · 嵌套列表 · 数据表格 · Callout —— 生成全内联样式，方便粘贴到微信后台。
 
 在线体验 **[wangsiji.github.io/qiuqiu-wechat-editor](https://wangsiji.github.io/qiuqiu-wechat-editor/)** · 网页版 & Obsidian 插件
 
@@ -24,7 +26,7 @@
 
 ---
 
-**为什么有这个项目？** 公众号后台排版费时又丑，字体颜色全靠手工，且微信粘贴时会清掉 class 样式。这套内核把所有样式**直接写进 `style`**，一行命令、一种语法，换来的是一份**粘贴即终稿**的公众号文章。预览和复制走同一份 HTML——看到什么，粘贴出来就是什么。
+**为什么有这个项目？** 公众号后台排版费时又丑，字体颜色全靠手工，且微信粘贴时会清掉 class 样式。这套内核把所有样式**直接写进 `style`**，一行命令、一种语法，换来的是一份**可直接复制**的公众号文章。网页预览和复制共用同一份 HTML。
 
 ---
 
@@ -46,12 +48,15 @@
 ```bash
 git clone https://github.com/wangsiji/qiuqiu-wechat-editor.git
 cd qiuqiu-wechat-editor
-npm install
-npm run dev        # 本地预览：网页工作台 → http://localhost:5173/qiuqiu-wechat-editor/
+npm ci
+npm run dev        # 按终端提示打开本地地址，默认 http://localhost:3000/
+npm run offline    # 生成可直接打开的 outputs/秋秋编辑器.html
 npm run test       # 渲染内核单元测试
 ```
 
-打开浏览器进入工作台，左边写 Markdown、右边实时渲染，点 **「复制到公众号」** 去微信后台 Ctrl+V —— 完成。写的内容自动存 localStorage，不怕丢。
+左边写 Markdown，右边预览。可以切换编辑、分栏和预览模式，手机上点顶部标签切换。点 **「复制到公众号」** 后，到微信后台粘贴。请核对排版和图片，外链图或本地图可能需要单独上传。
+
+草稿和排版选项自动保存在当前浏览器的 IndexedDB。不同设备、不同网址和离线文件之间不会同步。换电脑或清除浏览器数据前，点「导出」保存 Markdown 文件。导出文件保留图片地址，图片本身需另存。
 
 前置要求：**Node ≥ 22**。
 
@@ -59,9 +64,9 @@ npm run test       # 渲染内核单元测试
 
 ## 核心功能
 
-- **自动章节号**：一级标题 → 大数字章节；二级标题 → `1.1｜` 小节号；检测到手写编号 / 旧模板时沿用原样式。
+- **标题层级**　Obsidian 默认使用笔记文件名作为文章标题，开头同名的 `#` 只显示一次。网页稿件将开头的 `#` 作为文章标题。三套主题都用 `##` 排大数字章节，`###` 排 `1.1｜` 小节，`####` 排更小的标题。文章标题不编号，预览和复制都会保留。
 - **图片自适应**：单图通栏居中；**竖图自动缩到 75% 宽**；连续多行图自动并成**可左右滑动的相册**（默认只显示首张，横图 100% / 竖图 75%）。Obsidian 本地图自动转 base64 内联。
-- **所见即所得**：预览与「复制到公众号」走同一渲染管线，粘贴后样式全保真。
+- **预览与复制**　网页版使用同一份内联 HTML 预览和复制，最终效果以公众号后台为准。
 - **结构化排版**：嵌套列表 / 数据表格 / 引用快讯 / Callout 提示条 / 代码块 / 居中线。
 - **防坑 & 安全**：只用微信稳定标签、样式写进 `style` 不依赖 class；链接 URL 白名单防 `javascript:`；分隔线不用 `<section>`（微信会误判容器）。
 
@@ -73,7 +78,7 @@ npm run test       # 渲染内核单元测试
 
 ### Web 工作台
 
-浏览器直接排版，适合快速试玩、临时拖稿。
+支持 Markdown 高亮、选区加粗和斜体、撤销重做、双向同步滚动、手机宽度预览。预览区右上角可以切换主题，调整正文字号和行距。顶部「…」菜单可以新建空白稿或恢复示例。
 
 ```
 npm run dev   # → http://localhost:5173/qiuqiu-wechat-editor/
@@ -91,7 +96,7 @@ mkdir -p ~/你的vault/.obsidian/plugins/qiuqiu-wechat-editor
 cp main.js manifest.json styles.css ~/你的vault/.obsidian/plugins/qiuqiu-wechat-editor/
 ```
 
-启用后 `Cmd/Ctrl+P` → **秋秋编辑器**，或点左侧滑轮图标；当前笔记自动载入、随编辑实时刷新，点「复制到公众号」一键导出。详见 [obsidian-plugin README](./obsidian-plugin/README.md)。
+启用后 `Cmd/Ctrl+P` → **秋秋公众号编辑器**，或点左侧滑轮图标；当前笔记自动载入、随编辑实时刷新，点「复制到公众号」一键导出。详见 [obsidian-plugin README](./obsidian-plugin/README.md)。
 
 ---
 
@@ -101,12 +106,13 @@ cp main.js manifest.json styles.css ~/你的vault/.obsidian/plugins/qiuqiu-wecha
 
 ```
 lib/                 ← 唯一渲染内核（网页 + 插件共用）
-  render.ts          预览 DOM 渲染（真 <ul>/<ol>、章节号、表格、轮播）
-  wechat.ts          公众号导出（全内联 HTML，只依赖微信稳定标签）
+  render.ts          Markdown 辅助函数、URL 校验与原预览渲染
+  wechat.ts          网页预览和公众号导出（全内联 HTML）
   client.ts          浏览器侧工具（竖图检测、富文本复制）
       │
       ├── app/                      Web 工作台（Vinext）
-      │     page.tsx  ← 编辑器交互 + 预览
+      │     page.tsx  ← 工作台交互与公众号预览
+      │     editor.ts ← CodeMirror 编辑与格式操作
       └── obsidian-plugin/          Obsidian 插件
             input.ts  ← ItemView 入口，复用同一个 lib/
 ```
@@ -124,7 +130,7 @@ cd obsidian-plugin && npm test   # 插件侧冒烟
 ```
 
 - 新功能改 `lib/`，加测试到 `tests/`，`npm test` 覆盖。
-- 发布：网页 `npm run build` + GitHub Actions（`deploy-pages.yml`）；插件发版走 `release-obsidian-plugin.yml`。
+- 网页构建用 `npm run build`，静态文件位于 `dist/client/`，部署路径为 `/qiuqiu-wechat-editor/`。插件发版走 `release-obsidian-plugin.yml`。
 
 ---
 

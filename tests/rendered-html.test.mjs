@@ -14,7 +14,7 @@ test("renders the Qiuqiu editor shell", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /秋秋编辑器/);
+  assert.match(html, /秋秋公众号编辑器/);
   assert.match(html, /公众号预览/);
   assert.match(html, /Markdown 草稿/);
   assert.match(html, /复制到公众号/);

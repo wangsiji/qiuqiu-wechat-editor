@@ -1,252 +1,302 @@
-import { Plugin, WorkspaceLeaf, ItemView, sanitizeHTMLToDom, TFile } from "obsidian";
+import { ItemView, MarkdownView, Notice, Plugin, sanitizeHTMLToDom, setIcon, type TFile, type WorkspaceLeaf } from "obsidian";
 import { renderWechat } from "../lib/wechat";
-import { copyRichText, detectPortrait, imageSrcs } from "../lib/client";
+import { copyRichText } from "../lib/client";
+import { prepareArticle } from "./article";
+import { format, tools } from "./formatting";
 
 export const VIEW_TYPE = "qiuqiu-wechat-editor-view";
 
-// ArrayBuffer → base64（分块，避免大图超栈）
-function arrayBufferToBase64(buf: ArrayBuffer): string {
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    bin += String.fromCharCode.apply(
-      null,
-      Array.from(bytes.subarray(i, i + CHUNK))
-    );
-  }
-  return btoa(bin);
+const themes = { sky: "晴空蓝", qiuqiu: "秋秋粉", style2: "翠微绿" };
+const sizes = [15, 16, 17, 18];
+const spacings = [1.6, 1.8, 2];
+type Palette = keyof typeof themes;
+type Settings = { palette: Palette; size: number; spacing: number; phone: boolean; sync: boolean };
+
+function button(parent: HTMLElement, label: string, icon: string, cls = "") {
+  const el = parent.createEl("button", {
+    cls: "qwe-button " + cls, attr: { type: "button", "aria-label": label, title: label },
+  });
+  setIcon(el.createSpan({ cls: "qwe-icon" }), icon);
+  return el;
 }
 
 class QiuqiuView extends ItemView {
-  private md = "";
+  private fileRef: TFile | null = null;
+  private source = "";
+  private revision = 0;
+  private timer?: number;
+  private article?: Awaited<ReturnType<typeof prepareArticle>>;
+  private html = "";
+  private stage!: HTMLElement;
   private paper!: HTMLElement;
-  private linked: TFile | null = null;
-  private styles: Array<{ id: string; label: string; accent?: string }> = [
-    { id: "qiuqiu", label: "秋秋风格", accent: "#D9898E" },
-    { id: "style2", label: "风格2", accent: "#5E8034" },
-  ];
-  private curStyle = "qiuqiu";
+  private title!: HTMLElement;
+  private status!: HTMLElement;
+  private copyButton!: HTMLButtonElement;
 
   constructor(leaf: WorkspaceLeaf, private plugin: QiuqiuEditorPlugin) {
     super(leaf);
   }
 
-  // 预览时用：剥掉 YAML frontmatter，避免笔记属性显示在排版预览首段。
-  private stripFrontmatter(md: string): string {
-    if (md.startsWith("---\n")) {
-      const end = md.indexOf("\n---", 4);
-      if (end !== -1) return md.slice(end + 4);
-    }
-    return md;
+  getViewType() { return VIEW_TYPE; }
+  getDisplayText() { return "秋秋公众号编辑器"; }
+  getIcon() { return "paintbrush"; }
+
+  private draw() {
+    const a = this.article;
+    if (!a) return;
+    const { palette, size, spacing } = this.plugin.settings;
+    this.html = renderWechat(a.md, { noteTitle: this.fileRef?.basename, portrait: a.portrait, palette, size, spacing });
+    this.paper.replaceChildren(sanitizeHTMLToDom(this.html));
+    if (!this.html) this.paper.createDiv({ cls: "qwe-empty", text: "在笔记里写下第一段正文" });
+    this.copyButton.disabled = !this.html;
+    this.status.textContent = a.count + " 字 · 约 " + Math.ceil(a.count / 400) + " 分钟"
+      + (a.missing ? " · 缺 " + a.missing + " 张图" : "");
   }
 
-  // 复制到公众号前的导出预处理：
-  // 1) 剥掉 YAML frontmatter，避免笔记属性出现在文章首段；
-  // 2) 把 Obsidian 图片语法(![[...]] 或 ![](相对路径))解析为 vault 本地文件，
-  //    读成 base64 data URI 内联，微信粘贴时图片才能直接显示。
-  // ponytail: 顺序逐个替换（不用 async 直接塞进 String.replace，那会产出 "[object Promise]"）。
-  private async exportMarkdown(): Promise<string> {
-    const md = this.stripFrontmatter(this.md);
-    const note = this.linked || this.plugin.getActiveNote();
-    const srcPath = note?.path || "";
-    const dataUri = async (target: string): Promise<string | null> => {
-      const tf = this.app.metadataCache.getFirstLinkpathDest(target, srcPath);
-      if (!tf) return null;
+  private update(file: TFile | null, live?: string, delay = 0, force = false) {
+    const changed = file !== this.fileRef;
+    if (!force && !changed && live !== undefined && live === this.source && (this.article || this.timer !== undefined)) return;
+    const rev = ++this.revision;
+    window.clearTimeout(this.timer);
+    this.fileRef = file;
+    this.source = live ?? "";
+    this.title.textContent = file?.basename || "公众号预览";
+    this.title.title = file?.path || "公众号预览";
+    this.article = undefined;
+    this.html = "";
+    this.copyButton.disabled = true;
+    if (changed || !file) {
+      this.paper.empty();
+      this.stage.scrollTop = 0;
+    }
+    if (!file) {
+      this.paper.createDiv({ cls: "qwe-empty", text: "打开一篇 Markdown 笔记开始排版" });
+      this.status.textContent = "等待笔记";
+      return;
+    }
+    this.status.textContent = "正在排版…";
+    this.timer = window.setTimeout(async () => {
       try {
-        const buf = await this.app.vault.readBinary(tf);
-        const ext = tf.extension.toLowerCase();
-        const mime =
-          ext === "png" ? "image/png" :
-          ext === "jpg" || ext === "jpeg" ? "image/jpeg" :
-          ext === "gif" ? "image/gif" :
-          ext === "svg" ? "image/svg+xml" :
-          ext === "webp" ? "image/webp" : "application/octet-stream";
-        const b64 = arrayBufferToBase64(buf);
-        return "data:" + mime + ";base64," + b64;
+        const source = live ?? await this.app.vault.read(file);
+        if (rev !== this.revision) return;
+        this.source = source;
+        const article = await prepareArticle(this.app, file, source);
+        if (rev !== this.revision) return;
+        this.article = article;
+        this.draw();
       } catch {
-        return null;
+        if (rev !== this.revision) return;
+        this.paper.empty();
+        this.status.textContent = "无法预览，请重新打开笔记";
+      } finally {
+        if (rev === this.revision) this.timer = undefined;
       }
-    };
-    // 匹配 Obsidian 内嵌图片：![...](...) 与 ![[文件|别名]]。逐处串行替换。
-    const re = /(!\[[^\]]*\])\(([^)]+)\)|!\[\[([^\]|#]+?)(?:[|#][^\]]*)?\]\]/g;
-    const out: string[] = [];
-    let last = 0;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(md)) !== null) {
-      out.push(md.slice(last, m.index));
-      const target = m[2] ? m[2].trim() : (m[3] || "").trim();
-      // 外链(markdown http(s)) 或用不到 data URI 的保留原样
-      let replacement: string;
-      if (/^https?:\/\//.test(target)) {
-        replacement = m[0];
-      } else {
-        const uri = await dataUri(target);
-        replacement = uri ? "![](" + uri + ")" : "";
-      }
-      out.push(replacement);
-      last = m.index + m[0].length;
+    }, delay);
+  }
+
+  private follow(force = false) {
+    const view = this.plugin.noteView();
+    const file = view?.file ?? this.plugin.noteFile();
+    this.update(file, view?.getViewData(), 0, force);
+  }
+
+  private async copy() {
+    if (!this.html || this.copyButton.disabled) return;
+    const external = (this.html.match(/<img[^>]+src="https?:/gi) || []).length;
+    const missing = this.article?.missing ?? 0;
+    try {
+      await copyRichText(this.html);
+      new Notice("已复制到剪贴板" + (missing ? "，有 " + missing + " 张本地图未找到" : "")
+        + (external ? "，请核对 " + external + " 张外链图" : ""));
+    } catch {
+      new Notice("复制失败，请检查剪贴板权限");
     }
-    out.push(md.slice(last));
-    return out.join("");
   }
 
-  getViewType() {
-    return VIEW_TYPE;
-  }
-  getDisplayText() {
-    return "秋秋公众号编辑器";
-  }
-  getIcon() {
-    return "paintbrush";
-  }
-
-  // 优化1: Obsidian 笔记滚动时，让右侧预览按比例同步滚动（编辑/源模式为主）。
-  // 监听 document 捕获阶段 scroll，只认当前活动 Markdown 编辑器的滚动容器。
-  private bindScrollSync(stage: HTMLElement) {
-    const onScrollCapture = (e: Event) => {
-      const t = e.target as Element | null;
-      if (!t || !t.closest(".cm-scroller")) return; // 只跟源编辑器滚动
-      const m = t.closest(".cm-scroller");
-      if (!(m instanceof HTMLElement)) return;
-      const sc = m;
-      const max = Math.max(0, sc.scrollHeight - sc.clientHeight);
-      const sMax = Math.max(0, stage.scrollHeight - stage.clientHeight);
-      if (max > 0) stage.scrollTop = (sc.scrollTop / max) * sMax;
-    };
-    this.registerDomEvent(document, "scroll", onScrollCapture, true);
+  private bindScroll() {
+    let lastTarget: HTMLElement | null = null;
+    let top = -1;
+    this.registerDomEvent(this.contentEl.ownerDocument, "scroll", e => {
+      if (!this.plugin.settings.sync || !this.fileRef) return;
+      const view = this.plugin.noteView();
+      if (!view || view.file !== this.fileRef) return;
+      const source = view.containerEl.querySelector<HTMLElement>(
+        view.getMode() === "source" ? ".cm-scroller" : ".markdown-preview-view"
+      );
+      if (!source || (e.target !== source && e.target !== this.stage)) return;
+      const from = e.target === source ? source : this.stage;
+      const to = from === source ? this.stage : source;
+      if (from === lastTarget && top === from.scrollTop) return;
+      const range = from.scrollHeight - from.clientHeight;
+      if (range <= 0 || !from.clientHeight || !to.clientHeight) return;
+      to.scrollTop = from.scrollTop / range * (to.scrollHeight - to.clientHeight);
+      lastTarget = to;
+      top = to.scrollTop;
+    }, true);
   }
 
   async onOpen() {
+    this.contentEl.addClass("qwe-container");
     const root = this.contentEl.createDiv({ cls: "qwe-root" });
-    const topbar = root.createDiv({ cls: "qwe-topbar" });
-    topbar.createDiv({ cls: "qwe-brand", text: "秋秋公众号排版工作台" });
-    const actions = topbar.createDiv({ cls: "qwe-actions" });
-    const notice = actions.createSpan({ cls: "qwe-notice" });
-    // 风格选择：单选（每次渲染只用一个风格），选中即切换配色并实时刷新预览。
-    // styles 里加一项即多一种风格；renderWechat 按 palette=id 取色。
-    const styleBox = actions.createDiv({ cls: "qwe-styles" });
-    const boxes: HTMLInputElement[] = [];
-    this.styles.forEach((s) => {
-      const label = styleBox.createEl("label", { cls: "qwe-style" });
-      const cb = label.createEl("input", { type: "checkbox" });
-      cb.checked = s.id === this.curStyle;
-      boxes.push(cb);
-      cb.addEventListener("change", () => {
-        this.curStyle = s.id;
-        boxes.forEach((b) => { b.checked = b === cb; });
-        notice.textContent = "已选：" + s.label;
-        void refresh();
-      });
-      label.appendText(s.label);
-    });
-    const btnCopy = actions.createEl("button", { cls: "qwe-btn qwe-copy", text: "复制到公众号" });
+    const prefs = this.plugin.settings;
+    const head = root.createDiv({ cls: "qwe-head" });
+    setIcon(head.createSpan({ cls: "qwe-logo" }), "feather");
+    this.title = head.createSpan({ cls: "qwe-title" });
+    this.copyButton = button(head, "复制到公众号", "copy", "qwe-copy");
+    this.copyButton.createSpan({ text: "复制到公众号" });
+    this.copyButton.onclick = () => void this.copy();
 
-    const body = root.createDiv({ cls: "qwe-body" });
-    const stage = body.createDiv({ cls: "qwe-stage" }); // .qwe-stage 是预览滚动容器
-    this.paper = stage.createDiv({ cls: "article-paper" });
-    this.bindScrollSync(stage);
-
-    const refresh = async () => {
-      // 预览与复制用同一 renderWechat HTML，所见即所得：编号/图片/内外链全一致。
-      // 用 sanitizeHTMLToDom 注入（Obsidian 审核禁 innerHTML，官方提供该安全 API）。
-      this.paper.empty();
-      this.paper.append(sanitizeHTMLToDom(await previewHtml()));
+    const bar = root.createDiv({ cls: "qwe-bar" });
+    const widths = bar.createDiv({ cls: "qwe-group" });
+    const desktop = button(widths, "电脑预览", "monitor");
+    const phone = button(widths, "手机预览", "smartphone");
+    const themeBox = bar.createDiv({ cls: "qwe-theme" });
+    const select = themeBox.createEl("select", { attr: { "aria-label": "排版主题" } });
+    for (const [id, text] of Object.entries(themes)) select.createEl("option", { value: id, text });
+    select.value = prefs.palette;
+    const edit = button(bar, "Markdown 工具栏", "pen-line");
+    const adjust = button(bar, "排版设置", "sliders-horizontal");
+    const panel = root.createDiv({ cls: "qwe-panel" });
+    const toolbar = root.createDiv({ cls: "qwe-tools" });
+    toolbar.hidden = panel.hidden = true;
+    const toggle = (target: HTMLElement) => {
+      const show = target.hidden;
+      toolbar.hidden = !show || target !== toolbar;
+      panel.hidden = !show || target !== panel;
+      edit.setAttribute("aria-expanded", String(!toolbar.hidden));
+      adjust.setAttribute("aria-expanded", String(!panel.hidden));
     };
+    edit.onclick = () => toggle(toolbar);
+    adjust.onclick = () => toggle(panel);
+    for (const tool of tools) {
+      const btn = button(toolbar, tool[1], tool[0]);
+      btn.onmousedown = e => e.preventDefault();
+      btn.onclick = () => {
+        const view = this.plugin.noteView();
+        if (!view || view.file !== this.fileRef || view.getMode() !== "source") {
+          new Notice("请先在编辑模式下打开要排版的笔记");
+          return;
+        }
+        format(view.editor, tool);
+      };
+    }
 
-    // 生成「导出/预览」统一的富文本 HTML：剥 frontmatter → 本地图转 data URI → renderWechat
-    const previewHtml = async () => {
-      const md = await this.exportMarkdown();
-      const portrait = await detectPortrait(imageSrcs(md));
-      return renderWechat(md, { portrait, palette: this.curStyle });
-    };
-
-    // 默认载入当前已打开的笔记，改动时实时跟随（编辑在 Obsidian 原生编辑器里做）。
-    const loadActive = async () => {
-      const actFile = this.plugin.getActiveNote();
-      if (actFile) {
-        this.md = await this.app.vault.read(actFile); // read 强制读最新，避开缓存
-        this.linked = actFile;
+    const choices: Array<() => void> = [];
+    const setting = (name: string, key: "size" | "spacing", values: number[]) => {
+      const row = panel.createDiv({ cls: "qwe-row" });
+      row.createSpan({ text: name });
+      const group = row.createDiv({ cls: "qwe-group" });
+      for (const n of values) {
+        const btn = group.createEl("button", { cls: "qwe-button", text: key === "size" ? n + "px" : n.toFixed(1) });
+        choices.push(() => btn.setAttribute("aria-pressed", String(prefs[key] === n)));
+        btn.onclick = () => { prefs[key] = n; refresh(true); };
       }
-      await refresh();
     };
-    await loadActive();
-    // 当前笔记内容变化（用户编辑保存）→ 重读并刷新预览
-    this.registerEvent(
-      this.app.vault.on("modify", async (f) => {
-        if (f === this.linked && f instanceof TFile) {
-          this.md = await this.app.vault.read(f);
-          await refresh();
-        }
-      })
-    );
-    this.registerEvent(
-      this.app.workspace.on("active-leaf-change", async () => {
-        const active = this.plugin.getActiveNote();
-        if (active && active !== this.linked) await loadActive();
-      })
-    );
-
-    btnCopy.addEventListener("click", () => {
-      void (async () => {
-        const html = await previewHtml(); // previewHtml 是闭包(非 this 方法)，勿加 this.
-        const external = (html.match(/<img[^>]+src="https?:/g) || []).length;
-        try {
-          await copyRichText(html);
-          notice.textContent = external
-            ? "已复制；" + external + " 张外链图需先传公众号素材库"
-            : "已复制富文本，可直接粘贴到公众号";
-        } catch {
-          notice.textContent = "复制失败，请用 Obsidian 桌面端";
-        }
-      })();
-    });
+    setting("正文字号", "size", sizes);
+    setting("正文行距", "spacing", spacings);
+    this.stage = root.createDiv({ cls: "qwe-stage" });
+    this.paper = this.stage.createEl("article", { cls: "qwe-paper" });
+    const footer = root.createDiv({ cls: "qwe-footer" });
+    this.status = footer.createSpan({ cls: "qwe-status" });
+    const sync = button(footer, "同步滚动", "arrow-left-right", "qwe-sync");
+    sync.createSpan({ text: "同步滚动" });
+    const refresh = (redraw: boolean, save = true) => {
+      desktop.setAttribute("aria-pressed", String(!prefs.phone));
+      phone.setAttribute("aria-pressed", String(prefs.phone));
+      sync.setAttribute("aria-pressed", String(prefs.sync));
+      this.paper.classList.toggle("qwe-phone", prefs.phone);
+      themeBox.dataset.palette = prefs.palette;
+      choices.forEach(update => update());
+      if (redraw) this.draw();
+      if (save) void this.plugin.saveData(prefs).catch(() => new Notice("排版设置保存失败"));
+    };
+    desktop.onclick = () => { prefs.phone = false; refresh(false); };
+    phone.onclick = () => { prefs.phone = true; refresh(false); };
+    sync.onclick = () => { prefs.sync = !prefs.sync; refresh(false); };
+    select.onchange = () => {
+      prefs.palette = select.value as Palette;
+      prefs.size = prefs.palette === "sky" ? 16 : 17;
+      refresh(true);
+    };
+    refresh(false, false);
+    this.bindScroll();
+    const { workspace, vault } = this.app;
+    this.registerEvent(workspace.on("active-leaf-change", () => this.follow()));
+    this.registerEvent(workspace.on("file-open", () => this.follow()));
+    this.registerEvent(workspace.on("editor-change", (editor, info) => {
+      if (info.file && info.file === this.fileRef && editor === this.plugin.noteView()?.editor) {
+        this.update(info.file, editor.getValue(), 180);
+      }
+    }));
+    this.registerEvent(vault.on("modify", f => {
+      if (f === this.fileRef) this.follow();
+      if (this.article?.images.has(f as TFile)) this.follow(true);
+    }));
+    this.registerEvent(vault.on("rename", f => {
+      if (f === this.fileRef || this.article?.images.has(f as TFile)) this.follow(true);
+    }));
+    this.registerEvent(vault.on("delete", f => {
+      if (f === this.fileRef) this.update(null);
+      else if (this.article?.images.has(f as TFile)) this.follow(true);
+    }));
+    this.follow(true);
   }
 
-  async onClose() {}
+  async onClose() {
+    ++this.revision;
+    window.clearTimeout(this.timer);
+    this.contentEl.empty();
+    this.contentEl.removeClass("qwe-container");
+  }
 }
 
 export default class QiuqiuEditorPlugin extends Plugin {
-  // 跨视图记住最近打开的 Markdown 笔记（参考 wechat-converter 的 lastActiveFile）
-  private lastActiveFile: TFile | null = null;
+  private lastView: MarkdownView | null = null;
+  settings: Settings = { palette: "sky", size: 16, spacing: 1.8, phone: false, sync: true };
 
   async onload() {
-    this.registerView(VIEW_TYPE, (leaf: WorkspaceLeaf) => new QiuqiuView(leaf, this));
+    const data = await this.loadData().catch(() => null);
+    if (data) {
+      if (Object.keys(themes).includes(data.palette)) this.settings.palette = data.palette;
+      if (sizes.includes(data.size)) this.settings.size = data.size;
+      if (spacings.includes(data.spacing)) this.settings.spacing = data.spacing;
+      if (typeof data.sync === "boolean") this.settings.sync = data.sync;
+      if (typeof data.phone === "boolean") this.settings.phone = data.phone;
+    }
+    const { workspace } = this.app;
+    this.lastView = workspace.getActiveViewOfType(MarkdownView);
+    this.registerEvent(workspace.on("active-leaf-change", leaf => {
+      if (leaf?.view instanceof MarkdownView) this.lastView = leaf.view;
+    }));
+    this.registerView(VIEW_TYPE, leaf => new QiuqiuView(leaf, this));
     this.addRibbonIcon("paintbrush", "打开秋秋公众号编辑器", () => this.openView());
-    this.addCommand({
-      id: "open-editor",
-      name: "打开秋秋公众号编辑器",
-      callback: () => this.openView(),
-    });
-
-    // 跟踪活动文件：active-leaf-change 事件在当前笔记切换时更新缓存，
-    // 避免编辑器视图聚焦/侧栏激活时 getActiveFile() 拿到预览自身。
-    this.registerEvent(
-      this.app.workspace.on(
-        "active-leaf-change",
-        (leaf) => {
-          const view = leaf?.view as { file?: TFile } | undefined;
-          const file = view?.file;
-          if (file && file.extension === "md") this.lastActiveFile = file;
-        }
-      )
-    );
+    this.addCommand({ id: "open-editor", name: "打开秋秋公众号编辑器", callback: () => this.openView() });
   }
 
-  getActiveNote(): TFile | null {
-    return this.lastActiveFile;
+  noteView(): MarkdownView | null {
+    const ws = this.app.workspace;
+    const current = ws.getActiveViewOfType(MarkdownView);
+    if (current?.file) this.lastView = current;
+    if (this.lastView?.file && this.lastView.leaf.view === this.lastView &&
+        ws.getLeavesOfType("markdown").includes(this.lastView.leaf)) return this.lastView;
+    const active = ws.getActiveFile();
+    const view = ws.getLeavesOfType("markdown").find(leaf =>
+      leaf.view instanceof MarkdownView && leaf.view.file === active)?.view;
+    return view instanceof MarkdownView ? view : null;
+  }
+
+  noteFile() {
+    const file = this.app.workspace.getActiveFile();
+    return file?.extension === "md" ? file : null;
   }
 
   private async openView() {
     const { workspace } = this.app;
-    let leaf: WorkspaceLeaf | null =
-      workspace.getLeavesOfType(VIEW_TYPE)[0] ?? null;
-    if (!leaf) {
-      leaf = workspace.getRightLeaf(false);
-    }
-    if (leaf) {
-      await leaf.setViewState({ type: VIEW_TYPE, active: true });
-      await workspace.revealLeaf(leaf);
-    }
+    this.noteView();
+    const existing = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const leaf = existing ?? workspace.getRightLeaf(false);
+    if (!leaf) return;
+    if (!existing) await leaf.setViewState({ type: VIEW_TYPE });
+    await workspace.revealLeaf(leaf);
   }
 }
