@@ -71,6 +71,8 @@ export default function Home() {
   const confirm = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState(initial);
   const latestDraft = useRef(draft);
+  const loadedDraft = useRef(false);
+  const editedDraft = useRef(false);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [failure, setFailure] = useState(false);
   const [ready, setReady] = useState(false);
@@ -96,7 +98,10 @@ export default function Home() {
   useEffect(() => {
     let alive = true;
     async function start() {
-      const existing = await loadDraft().catch(() => {
+      const existing = await loadDraft().then(value => {
+        loadedDraft.current = true;
+        return value;
+      }).catch(() => {
         if (alive) setFailure(true);
       });
       if (!alive || !host.current) return;
@@ -108,6 +113,7 @@ export default function Home() {
       setDraft(current);
       if (existing) setSaved(current);
       editor.current = createEditor(host.current, current.value, (value, undo, redo) => {
+        editedDraft.current = true;
         setDraft(prev => ({ ...prev, value }));
         setHistory({ undo, redo });
       });
@@ -122,7 +128,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (!ready || draft === saved) return;
+    if (!ready || draft === saved || (!loadedDraft.current && !editedDraft.current)) return;
     const snapshot = rememberDraft(draft);
     if (failure) return;
     let active = true;
@@ -141,9 +147,10 @@ export default function Home() {
   useEffect(() => {
     if (!ready) return;
     const flush = () => {
+      if (!loadedDraft.current && !editedDraft.current) return;
       const value = editor.current?.state.doc.toString() ?? latestDraft.current.value;
       const snapshot = rememberDraft({ ...latestDraft.current, value });
-      void saveDraft(snapshot).catch(() => {});
+      if (!failure) void saveDraft(snapshot).catch(() => {});
     };
     const hide = () => { if (document.hidden) flush(); };
     document.addEventListener("visibilitychange", hide);
@@ -152,7 +159,7 @@ export default function Home() {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pagehide", flush);
     };
-  }, [ready]);
+  }, [ready, failure]);
 
   useEffect(() => {
     const narrow = window.matchMedia("(max-width: 800px)");
