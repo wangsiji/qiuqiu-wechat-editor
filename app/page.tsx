@@ -16,6 +16,7 @@ import { createEditor, insert, insertBlock, insertLink, prefixLines, wrap } from
 import { cover, sample } from "./sample";
 import { renderWechat } from "../lib/wechat";
 import { copyRichText, isPortrait } from "../lib/client";
+import { headingWarnings } from "../lib/diagnostics";
 
 // The standalone build embeds the illustration without putting base64 in the draft.
 declare const __OFFLINE_COVER__: string;
@@ -24,6 +25,7 @@ const themes = [
   { id: "sky", name: "晴空蓝", color: "#386bf4" },
   { id: "qiuqiu", name: "秋秋粉", color: "#d9898e" },
   { id: "style2", name: "翠微绿", color: "#5e8034" },
+  { id: "siji", name: "思吉风格", color: "#444444" },
 ];
 const modes = [
   { id: "edit", name: "编辑", Icon: PenLine },
@@ -88,9 +90,12 @@ export default function Home() {
   const theme = themes.find(t => t.id === draft.palette) ?? themes[0];
   const md = draft.value;
   const count = useMemo(() => wordCount(md), [md]);
-  const html = useMemo(() => {
-    const rendered = renderWechat(draft.value, { ...draft, portrait: portraits });
-    return illustration === cover ? rendered : rendered.replaceAll(`src="${cover}"`, `src="${illustration}"`);
+  const warnings = useMemo(() => headingWarnings(md), [md]);
+  const { html, previewHtml } = useMemo(() => {
+    const options = { ...draft, portrait: portraits };
+    const embed = (rendered: string) => illustration === cover ? rendered : rendered.replaceAll(`src="${cover}"`, `src="${illustration}"`);
+    const html = embed(renderWechat(draft.value, options));
+    return { html, previewHtml: draft.palette === "siji" ? embed(renderWechat(draft.value, { ...options, includeTitle: true })) : html };
   }, [draft, portraits]);
 
   useEffect(() => { latestDraft.current = draft; }, [draft]);
@@ -202,7 +207,7 @@ export default function Home() {
     for (const img of images) img.addEventListener("load", measure);
     measure();
     return () => { for (const img of images) img.removeEventListener("load", measure); };
-  }, [html]);
+  }, [previewHtml]);
 
   useEffect(() => {
     if (!menu) return;
@@ -316,6 +321,12 @@ export default function Home() {
       </div>
     </header>
 
+    {warnings.length > 0 && <aside className="format-warnings" aria-label="标题格式提示">
+      <strong>有 {warnings.length} 处标题格式需要检查</strong>
+      <ul>{warnings.map(warning => <li key={warning.line}>
+        第 {warning.line} 行 · {warning.message}。建议 <code>{warning.suggestion}</code>
+      </li>)}</ul>
+    </aside>}
     <section className="workspace">
       <section className="editor-panel" aria-label="Markdown 草稿">
         <div className="toolbar rail" role="group" aria-label="Markdown 工具栏">
@@ -358,7 +369,8 @@ export default function Home() {
             {menu === "theme" && <div className="popover themes">
               {themes.map(t => <button key={t.id} aria-pressed={t.id === theme.id}
                 onClick={() => {
-                  if (theme.id !== t.id) setDraft({ ...draft, palette: t.id, size: t.id === "sky" ? 16 : 17 });
+                  if (theme.id !== t.id) setDraft({ ...draft, palette: t.id, size: ["sky", "siji"].includes(t.id) ? 16 : 17,
+                    spacing: t.id === "siji" ? 2 : draft.spacing });
                   setMenu(null);
                 }}>
                 <i style={{ background: t.color }}/>{t.name}{theme.id === t.id && <Check size={16}/>}
@@ -378,9 +390,10 @@ export default function Home() {
             </div>}
           </div>
         </div>
+        {draft.palette === "siji" && <p className="preview-note">文章标题仅供预览，复制时省略，请填入公众号标题栏</p>}
         <div className="preview-stage" ref={stage}>
-          <article className={"article-paper" + (phone ? " phone" : "")} ref={paper}
-            dangerouslySetInnerHTML={{ __html: html }}/>
+          <article className={"article-paper" + (phone ? " phone" : "")} ref={paper} data-palette={draft.palette}
+            dangerouslySetInnerHTML={{ __html: previewHtml }}/>
         </div>
       </section>
     </section>

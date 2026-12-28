@@ -65,6 +65,20 @@
 .icon { padding: 0; width: 32px; height: 32px; }
 .separator { display: inline-block; width: 1px; height: 17px; background: #e0e5ee; flex: none; }
 .workspace { display: flex; flex: 1; min-height: 0; }
+.format-warnings {
+  flex: none;
+  max-height: 24vh;
+  overflow: auto;
+  padding: 10px 20px;
+  border-bottom: 1px solid #e8d5ad;
+  background: #fff8e9;
+  color: #78571d;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.format-warnings ul { margin: 4px 0 0; padding-left: 18px; }
+.format-warnings code { font: inherit; font-family: monospace; }
 .editor-panel, .preview-panel {
   min-height: 0;
   min-width: 0;
@@ -167,6 +181,8 @@
   box-shadow: 0 3px 14px #354b6910, 0 0 0 1px #34426609;
 }
 .article-paper.phone { max-width: 390px; padding: 22px 18px 60px; }
+.article-paper[data-palette=siji] { padding-inline: 0; }
+.preview-note { flex: none; margin: 0; padding: 8px 16px; color: #666666; background: #f6f6f6; font-size: 12px; line-height: 1.6; }
 .article-paper img { max-width: 100%; }
 .article-paper:empty::before { content: "写下第一行，排版效果会显示在这里"; color: var(--muted); }
 .article-paper a { pointer-events: none; }

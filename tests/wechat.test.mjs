@@ -207,3 +207,17 @@ test("正文字号与行距对导语、正文一起生效，旧调用保持原�
   assert.equal(renderWechat(md).match(/font-size:17px;line-height:31px;/g)?.length, 2);
   assert.equal(renderWechat(md, { size: -1, spacing: 300 }), renderWechat(md));
 });
+
+test("三套主题导语与正文左对齐，章节收紧留白并保留大数字和小节", () => {
+  for (const palette of ["sky", "qiuqiu", "style2"]) {
+    const html = renderWechat("## 章节\n\n导语\n\n### 小节\n\n正文\n\n- 列表", { palette });
+    const paragraph = text => html.match(new RegExp('<p style="([^"]*)">' + text + '</p>'))?.[1];
+    for (const text of ["导语", "正文"]) assert.match(paragraph(text), /text-align:left;/);
+    assert.doesNotMatch(html, /text-align:justify/);
+    assert.match(paragraph("1"), /font-size:60px;line-height:66px;/);
+    assert.match(paragraph("1"), /text-align:center;/);
+    assert.ok(Number(paragraph("1").match(/margin:(\d+)px/)[1]) < 20);
+    assert.ok(Number(paragraph("章节").match(/auto (\d+)px/)[1]) < 24);
+    assert.match(paragraph("1.1｜小节"), /text-align:left;/);
+  }
+});

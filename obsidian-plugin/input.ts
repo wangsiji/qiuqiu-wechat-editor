@@ -6,7 +6,7 @@ import { format, tools } from "./formatting";
 
 export const VIEW_TYPE = "qiuqiu-wechat-editor-view";
 
-const themes = { sky: "晴空蓝", qiuqiu: "秋秋粉", style2: "翠微绿" };
+const themes = { sky: "晴空蓝", qiuqiu: "秋秋粉", style2: "翠微绿", siji: "思吉风格" };
 const sizes = [15, 16, 17, 18];
 const spacings = [1.6, 1.8, 2];
 type Palette = keyof typeof themes;
@@ -31,6 +31,8 @@ class QiuqiuView extends ItemView {
   private paper!: HTMLElement;
   private title!: HTMLElement;
   private status!: HTMLElement;
+  private warnings!: HTMLElement;
+  private titleHint!: HTMLElement;
   private copyButton!: HTMLButtonElement;
 
   constructor(leaf: WorkspaceLeaf, private plugin: QiuqiuEditorPlugin) {
@@ -45,9 +47,23 @@ class QiuqiuView extends ItemView {
     const a = this.article;
     if (!a) return;
     const { palette, size, spacing } = this.plugin.settings;
-    this.html = renderWechat(a.md, { noteTitle: this.fileRef?.basename, portrait: a.portrait, palette, size, spacing });
-    this.paper.replaceChildren(sanitizeHTMLToDom(this.html));
-    if (!this.html) this.paper.createDiv({ cls: "qwe-empty", text: "在笔记里写下第一段正文" });
+    const options = { noteTitle: this.fileRef?.basename, portrait: a.portrait, palette, size, spacing };
+    this.html = renderWechat(a.md, options);
+    const preview = palette === "siji" ? renderWechat(a.md, { ...options, includeTitle: true }) : this.html;
+    this.paper.dataset.palette = palette;
+    this.titleHint.hidden = palette !== "siji";
+    this.paper.replaceChildren(sanitizeHTMLToDom(preview));
+    this.warnings.empty();
+    this.warnings.hidden = !a.warnings.length;
+    if (a.warnings.length) {
+      this.warnings.createEl("strong", { text: "有 " + a.warnings.length + " 处标题格式需要检查" });
+      const list = this.warnings.createEl("ul");
+      for (const warning of a.warnings) {
+        const row = list.createEl("li", { text: "第 " + warning.line + " 行 · " + warning.message + "。建议 " });
+        row.createEl("code", { text: warning.suggestion });
+      }
+    }
+    if (!preview) this.paper.createDiv({ cls: "qwe-empty", text: "在笔记里写下第一段正文" });
     this.copyButton.disabled = !this.html;
     this.status.textContent = a.count + " 字 · 约 " + Math.ceil(a.count / 400) + " 分钟"
       + (a.missing ? " · 缺 " + a.missing + " 张图" : "");
@@ -65,6 +81,9 @@ class QiuqiuView extends ItemView {
     this.article = undefined;
     this.html = "";
     this.copyButton.disabled = true;
+    this.warnings.empty();
+    this.warnings.hidden = true;
+    this.titleHint.hidden = true;
     if (changed || !file) {
       this.paper.empty();
       this.stage.scrollTop = 0;
@@ -194,6 +213,10 @@ class QiuqiuView extends ItemView {
     };
     setting("正文字号", "size", sizes);
     setting("正文行距", "spacing", spacings);
+    this.titleHint = root.createDiv({ cls: "qwe-title-hint", text: "文章标题仅供预览，复制时省略，请填入公众号标题栏" });
+    this.titleHint.hidden = true;
+    this.warnings = root.createDiv({ cls: "qwe-warnings", attr: { "aria-label": "标题格式提示" } });
+    this.warnings.hidden = true;
     this.stage = root.createDiv({ cls: "qwe-stage" });
     this.paper = this.stage.createEl("article", { cls: "qwe-paper" });
     const footer = root.createDiv({ cls: "qwe-footer" });
@@ -215,7 +238,8 @@ class QiuqiuView extends ItemView {
     sync.onclick = () => { prefs.sync = !prefs.sync; refresh(false); };
     select.onchange = () => {
       prefs.palette = select.value as Palette;
-      prefs.size = prefs.palette === "sky" ? 16 : 17;
+      prefs.size = ["sky", "siji"].includes(prefs.palette) ? 16 : 17;
+      if (prefs.palette === "siji") prefs.spacing = 2;
       refresh(true);
     };
     refresh(false, false);

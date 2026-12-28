@@ -12,7 +12,7 @@ function normalize(raw: unknown): StoredDraft | undefined {
   const record = raw as Record<string, unknown>;
   return {
     value: raw.value,
-    palette: ["sky", "qiuqiu", "style2"].includes(String(record.palette)) ? String(record.palette) : "qiuqiu",
+    palette: ["sky", "qiuqiu", "style2", "siji"].includes(String(record.palette)) ? String(record.palette) : "qiuqiu",
     size: [15, 16, 17, 18].includes(Number(record.size)) ? Number(record.size) : 17,
     spacing: [1.6, 1.8, 2].includes(Number(record.spacing)) ? Number(record.spacing) : 1.8,
     updatedAt: typeof record.updatedAt === "number" && Number.isFinite(record.updatedAt) ? record.updatedAt : 0,

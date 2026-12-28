@@ -69,4 +69,25 @@ check("wechat 全内联标题", wc.includes("font-size:60px") && wc.includes("#3
 check("wechat 强调用内联色", wc.includes("font-weight:700"));
 check("wechat 无 class 依赖", !wc.includes("class="));
 check("wechat 引用金黄竖线", wc.includes("#DB7A0E"));
+check("wechat 正文左对齐", !wc.includes("text-align:justify") && wc.includes("text-align:left"));
+const siji = renderWechat("## 章节\n\n### 小标题\n\n正文", { palette: "siji", noteTitle: "笔记标题" });
+check("思吉主题复制省略笔记名且采用灰底数字章节", !siji.includes("笔记标题") && siji.includes('vertical-align:middle;">1</span>') && siji.includes(">章节</p>") && !siji.includes("font-size:60px"));
+check("思吉主题预览保留文章标题", renderWechat("## 章节", { palette: "siji", noteTitle: "笔记标题", includeTitle: true }).includes(">笔记标题</p>"));
+
+const prepared = await build({
+  entryPoints: [join(HERE, "../article.ts")],
+  bundle: true, format: "cjs", platform: "node", write: false,
+  external: ["obsidian"], logLevel: "silent",
+});
+const articleMod = {};
+const source = "---\n#属性注释\n---\n## 正文\n\n###一个工作日";
+const bodyStart = source.indexOf("## 正文");
+const mockRequire = id => id === "obsidian" ? {
+  getFrontMatterInfo: () => ({ contentStart: bodyStart }),
+} : require(id);
+new Function("module", "exports", "require", prepared.outputFiles[0].text)(articleMod, articleMod.exports, mockRequire);
+const article = await articleMod.exports.prepareArticle({}, {}, source);
+check("插件去除属性后仍显示原文标题行号", article.warnings.length === 1 && article.warnings[0].line === 6);
+check("插件保留原文并提供补空格建议", article.md === source.slice(bodyStart) && article.warnings[0].suggestion === "### 一个工作日");
+check("插件修正标题后清除提示", !(await articleMod.exports.prepareArticle({}, {}, source.replace("###一个", "### 一个"))).warnings.length);
 console.log("\nALL TESTS PASSED");

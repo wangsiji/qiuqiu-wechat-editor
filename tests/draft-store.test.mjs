@@ -57,3 +57,13 @@ test('Writes preserve edit order even when connection startup is delayed',async(
   const recovered=database(); await saveDraft(draft('next write'));
   assert.equal(recovered().value,'next write');
 });
+test('Siji theme and its typography survive saving and reloading',async()=>{
+  storage(); database();
+  const value={value:'## 原稿不变',palette:'siji',size:16,spacing:2};
+  await saveDraft(value);
+  const restored=await loadDraft();
+  for(const key of ['value','palette','size','spacing'])assert.equal(restored[key],value[key]);
+  rememberDraft({...value,value:'恢复副本'});
+  database(undefined,true);
+  assert.equal((await loadDraft()).palette,'siji');
+});

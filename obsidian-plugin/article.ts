@@ -1,5 +1,6 @@
 import { getFrontMatterInfo, type App, type TFile } from "obsidian";
 import { detectPortrait, imageSrcs } from "../lib/client";
+import { headingWarnings } from "../lib/diagnostics";
 
 const formats: Record<string, string> = {
   png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp", svg: "svg+xml", avif: "avif",
@@ -45,5 +46,5 @@ export async function prepareArticle(app: App, file: TFile, source: string) {
   parts.push(body.slice(last));
   const md = parts.join("");
   const portrait = await detectPortrait(imageSrcs(md));
-  return { md, count, portrait, missing, images: new Set(images.keys()) };
+  return { md, count, portrait, missing, warnings: headingWarnings(source), images: new Set(images.keys()) };
 }

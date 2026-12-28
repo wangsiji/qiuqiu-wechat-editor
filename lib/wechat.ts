@@ -46,6 +46,11 @@ export const PALETTES: Record<string, Palette> = {
     quote: "#DB7A0E", quoteBg: "#FEF6EA", tableHead: "#5A92E5", tableHeadBg: "#F0F4FB", tableBg: "#FBFCFF",
     divide: "#5E8034", label: "风格2",
   },
+  siji: {
+    accent: "#444444", accentSoft: "#4A4A4A", link: "#4A4A4A", code: "#4A4A4A", codeBg: "#F5F5F5",
+    calloutBg: "#F7F7F7", quote: "#999999", quoteBg: "#F7F7F7",
+    tableHead: "#4A4A4A", tableHeadBg: "#F3F3F3", tableBg: "#FFFFFF", divide: "#999999", label: "思吉风格",
+  },
 };
 
 // ponytail: 模块级当前风格。同步渲染单用户复制，多调并发可再扩展为显式传参。
@@ -60,13 +65,17 @@ const INLINE_CODE = () =>
   "color:" + CUR.code + ";background:" + CUR.codeBg +
   ";font-family:'SFMono-Regular',Consolas,Menlo,monospace;" +
   "font-size:.88em;line-height:1.5;padding:1px 3px;border-radius:2px;overflow-wrap:anywhere;";
-const LINK_STYLE = () => "color:" + CUR.link + ";font-weight:500;text-decoration:none;";
+const LINK_STYLE = () => CUR === PALETTES.siji
+  ? "color:#4A4A4A;font-weight:400;text-decoration:none;border-bottom:1px dashed #999999;padding-bottom:2px;"
+  : "color:" + CUR.link + ";font-weight:500;text-decoration:none;";
 const STRIKE_STYLE = () => "color:" + CUR.accentSoft + ";text-decoration:line-through;";
 
 // 微信行内渲染：不依赖预览 CSS class，直接产出可粘贴的标签与样式。
 // accent 用于给标题内的强调继承标题色（章节粉、小节蓝），普通正文强调统一主色。
 function wechatInline(s: string, accent?: string): string {
-  const strong = "color:" + (accent || CUR.accentSoft) + ";font-weight:700;";
+  const strong = CUR === PALETTES.siji && !accent
+    ? "color:#4A4A4A;font-weight:400;border-bottom:1px dashed #999999;padding-bottom:2px;"
+    : "color:" + (accent || CUR.accentSoft) + ";font-weight:700;";
   const em = "color:" + (accent || CUR.accentSoft) + ";font-style:italic;";
   return renderInline(s, {
     code: html => '<code style="' + INLINE_CODE() + '">' + html + '</code>',
@@ -79,8 +88,8 @@ function wechatInline(s: string, accent?: string): string {
 }
 
 const paragraphStyle = (size: number, spacing: number, lead: boolean) =>
-  `margin:${lead ? "8px 0 20px" : "16px 0"};padding:0;font-size:${size}px;line-height:${Math.round(size * spacing)}px;` +
-  `letter-spacing:${lead ? ".2" : ".25"}px;color:#333333;text-align:justify;overflow-wrap:break-word;` +
+  `margin:${CUR === PALETTES.siji ? "20px 0" : lead ? "8px 0 20px" : "16px 0"};padding:0;font-size:${size}px;line-height:${CUR === PALETTES.siji ? Math.round(size * spacing * 10) / 10 : Math.round(size * spacing)}px;` +
+  `letter-spacing:${CUR === PALETTES.siji ? ".5" : lead ? ".2" : ".25"}px;color:${CUR === PALETTES.siji ? "#4A4A4A" : "#333333"};text-align:left;overflow-wrap:break-word;` +
   "font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Helvetica Neue',Arial,sans-serif;";
 
 // Callout 信息条：浅底 + 强调色左线。微信不支持自由容器，按规格用每条
@@ -91,11 +100,11 @@ const CALLOUT_LINE = () =>
   "margin:0;padding:2px 14px 4px;font-size:15px;line-height:1.6;color:#333333;text-align:left;background:" + CUR.calloutBg + ";border-left:3px solid " + CUR.accentSoft + ";";
 
 const chapter = (num: number, titleHtml: string) =>
-  '<p style="margin:20px auto 10px;padding:0;text-align:center;font-size:60px;line-height:66px;' +
+  '<p style="margin:15px auto 8px;padding:0;text-align:center;font-size:60px;line-height:66px;' +
   "font-weight:700;font-family:'Times New Roman',Times,'Songti SC',serif;color:" + CUR.accent + ";" +
   'font-variant-numeric:lining-nums tabular-nums;letter-spacing:-1px;white-space:nowrap;">' +
   num +
-  '</p><p style="margin:8px auto 24px;padding:0;text-align:center;font-size:19px;line-height:28px;' +
+  '</p><p style="margin:6px auto 18px;padding:0;text-align:center;font-size:19px;line-height:28px;' +
   'font-weight:800;color:' + CUR.accent + ';">' +
   titleHtml +
   "</p>";
@@ -104,18 +113,28 @@ const chapter = (num: number, titleHtml: string) =>
 // 前缀不单独包 <span>：微信后台常把 span 单独转成一个块导致“编号与标题断行”。
 // 整个 <p> 已是强调色，前缀直接作为普通文本拼在标题前。
 const section = (prefix: string, titleHtml: string) =>
-  '<p style="margin:28px 0 12px;padding:0;font-size:17px;line-height:27px;font-weight:800;color:' + CUR.accentSoft + ';' +
+  '<p style="margin:21px 0 12px;padding:0;font-size:17px;line-height:27px;font-weight:800;color:' + CUR.accentSoft + ';' +
   'text-align:left;">' +
   prefix +
   titleHtml +
   "</p>";
+
+// A compact centered marker; keep descriptive headings as text below it.
+const sijiChapter = (num: string, titleHtml: string) =>
+  '<p style="margin:32px 0 ' + (titleHtml ? "10px" : "24px") + ';padding:0;text-align:center;line-height:28px;">' +
+  '<span style="display:inline-block;box-sizing:border-box;min-width:20px;padding:0 5px;background:#444444;color:#FFFFFF;' +
+  "font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;font-size:18px;line-height:28px;" +
+  'font-weight:600;letter-spacing:0;text-align:center;vertical-align:middle;">' + num + '</span></p>' +
+  (titleHtml ? '<p style="margin:0 0 20px;padding:0;font-size:19px;line-height:30px;letter-spacing:.5px;' +
+    'font-weight:700;color:#4A4A4A;text-align:center;">' + titleHtml + '</p>' : "");
 
 // 图片：默认通栏。首图（文章第一张）按主题无描边，正文图带蓝色细描边。
 // 竖图（高 > 宽）默认 75% 宽居中，避免长图在手机里过高。
 // 图片实际比例只有浏览器知道，故由调用方量好后通过 portrait 传入。
 const imageHtml = (src: string, alt: string, isCover = false, isPortrait = false) => {
   const width = isPortrait ? "75%" : "100%";
-  const border = CUR === PALETTES.sky ? "border:none;border-radius:8px;"
+  const border = CUR === PALETTES.siji ? "border:none;border-radius:0;box-shadow:none;"
+    : CUR === PALETTES.sky ? "border:none;border-radius:8px;"
     : isCover ? "border:none;border-radius:0;" : "border:1px solid " + CUR.accentSoft + ";border-radius:0;";
   return (
     '<img src="' +
@@ -265,12 +284,13 @@ const quoteHtml = (rows: string[]) =>
 // 逐行块级解析（预览渲染器同一套逻辑，但输出微信专用 HTML）
 export function renderWechat(
   md: string,
-  options: { portrait?: ReadonlySet<string>; palette?: string; size?: number; spacing?: number; noteTitle?: string } = {}
+  options: { portrait?: ReadonlySet<string>; palette?: string; size?: number; spacing?: number; noteTitle?: string; includeTitle?: boolean } = {}
 ): string {
   CUR = options.palette && Object.prototype.hasOwnProperty.call(PALETTES, options.palette)
     ? PALETTES[options.palette] : PALETTES.qiuqiu;
-  const size = options.size && [15, 16, 17, 18].includes(options.size) ? options.size : 17;
-  const spacing = options.spacing && [1.6, 1.8, 2].includes(options.spacing) ? options.spacing : 1.8;
+  const siji = CUR === PALETTES.siji;
+  const size = options.size && [15, 16, 17, 18].includes(options.size) ? options.size : siji ? 16 : 17;
+  const spacing = options.spacing && [1.6, 1.8, 2].includes(options.spacing) ? options.spacing : siji ? 2 : 1.8;
   const body = paragraphStyle(size, spacing, false);
   const lead = paragraphStyle(size, spacing, true);
   const portraitSrcs = options.portrait;
@@ -279,7 +299,7 @@ export function renderWechat(
   const first = lines.findIndex(line => line.trim());
   const explicit = lines[first]?.match(/^#\s+(.+)$/)?.[1].trim();
   const noteTitle = options.noteTitle?.trim();
-  const title = noteTitle ? escapeHtml(noteTitle) : explicit ? wechatInline(explicit, CUR.accent) : "";
+  const title = noteTitle ? escapeHtml(noteTitle) : explicit ? wechatInline(explicit, siji ? "#222222" : CUR.accent) : "";
   if (explicit && (!noteTitle || explicit === noteTitle)) lines[first] = "";
 
   // 标题和代码示例中的数字不参与正文的旧模板判断。
@@ -289,9 +309,10 @@ export function renderWechat(
     return !inCode && /^#{2,3}\s+\d+[、.．)）（：]/.test(line);
   });
 
-  let out = title
-    ? '<p style="margin:0 0 18px;font-size:25px;line-height:1.5;letter-spacing:.2px;text-wrap:balance;font-weight:800;color:' +
-      CUR.accent + ';">' + title + '</p>'
+  let out = title && (options.includeTitle ?? !siji)
+    ? '<p style="' + (siji
+      ? "margin:0 0 18px;font-size:22px;line-height:1.5;letter-spacing:.25px;font-weight:700;color:#222222;text-align:left;"
+      : "margin:0 0 18px;font-size:25px;line-height:1.5;letter-spacing:.2px;text-wrap:balance;font-weight:800;color:" + CUR.accent + ";") + '">' + title + '</p>'
     : "";
   let imageCount = 0;
   let paragraph: string[] = [];
@@ -354,7 +375,7 @@ export function renderWechat(
       continue;
     }
 
-    const legacyNum = line.match(/^#{6}\s+(\d+)$/);
+    const legacyNum = siji ? null : line.match(/^#{6}\s+(\d+)$/);
     const heading = line.match(/^(#{1,6})\s+(.*)$/);
     const image = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
     const item = line.match(/^(\s*)([-*+]|\d+[.)、])\s+(.*)$/);
@@ -407,7 +428,9 @@ export function renderWechat(
         j += 1;
       }
       imageCount += group.length;
-      if (group.length >= 2) {
+      if (siji) {
+        out += group.map(([src, alt], index) => imageHtml(src, alt, firstCount + index === 1, portraitSrcs?.has(src))).join("");
+      } else if (group.length >= 2) {
         out += carouselHtml(group, portraitSrcs);
       } else {
         // 首图（文章第一张）不带 cover 边框逻辑；这里若首图被并排则无 cover 语义。
@@ -417,9 +440,23 @@ export function renderWechat(
     } else if (heading) {
       flush();
       const level = heading[1].length;
-      const text = wechatInline(heading[2], level <= 2 ? CUR.accent : level === 3 ? CUR.accentSoft : undefined);
+      const text = wechatInline(heading[2], siji && level === 1 ? "#222222" : level <= 2 ? CUR.accent : level === 3 ? CUR.accentSoft : undefined);
       const numbered = /^\s*\d+(?:\.\d+)?\s*[、.．)）（：]\s*.+$/.test(heading[2]);
-      if (level === 2 && !legacy && !numbered) {
+      if (siji) {
+        if (level === 2) {
+          const raw = heading[2].trim();
+          const manual = raw.match(/^(\d+)(?:\s*[、.．)）（：]\s*(.*))?$/);
+          const explicitNo = manual ? Number(manual[1]) : NaN;
+          chapterNo = Number.isSafeInteger(explicitNo) && explicitNo > 0 ? explicitNo : chapterNo + 1;
+          const label = manual ? manual[2] ?? "" : raw;
+          out += sijiChapter(String(chapterNo), wechatInline(label, CUR.accentSoft));
+        } else {
+          out += '<p style="' + (level === 1
+            ? "margin:24px 0 16px;font-size:22px;line-height:33px;color:#222222;"
+            : "margin:24px 0 12px;font-size:16px;line-height:32px;color:#4A4A4A;") +
+            'padding:0;font-weight:700;text-align:left;">' + text + "</p>";
+        }
+      } else if (level === 2 && !legacy && !numbered) {
         chapterNo += 1;
         sectionNo = 0;
         out += chapter(chapterNo, text);
@@ -464,5 +501,6 @@ export function renderWechat(
   }
   if (codeBlock) out += codeHtml(codeBlock.join("\n"));
   flush();
-  return out;
+  // Keep the complete wrapper in clipboard HTML so the reading inset survives pasting.
+  return siji && out ? '<section style="margin:0;padding:1px 24px;box-sizing:border-box;background:#FFFFFF;color:#4A4A4A;text-align:left;">' + out + "</section>" : out;
 }
