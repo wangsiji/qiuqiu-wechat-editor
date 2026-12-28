@@ -3,11 +3,12 @@
 // 重新生成一套全内联样式、微信后台兼容度最高的 HTML。
 // 关键设计：
 // - 只用微信稳定支持的标签：p / span / strong / em / ul / li / img / table / pre
-// - 视觉参数全部显式写进 style（正文 #333/17px/1.85，章节 #D9898E 60px，小节 #3A8BE8…）
-// - 章节数字、小节序号在导出时直接生成文本，不依赖 CSS ::before/::after
+// - 视觉参数全部显式写进 style，二级与三级标题使用主题小节色与左对齐样式。
+// - 小节序号在导出时直接生成文本，不依赖 CSS ::before/::after
 // - 不依赖任何 class（微信后台会清 class），也不依赖 getComputedStyle（预览与导出解耦）
 
-import { escapeHtml, safeUrl } from "./render.ts";
+import { escapeHtml, safeUrl } from "./html.ts";
+import { renderInline } from "./inline.ts";
 
 // 风格调色板：所有主题配色集中定义，渲染时按当前风格取色。
 // qiuqiu = 秋秋风格（粉 → 蓝 递进）· style2 = 翠微/矢车菊蓝（生气/理智）。
@@ -67,18 +68,19 @@ const STRIKE_STYLE = () => "color:" + CUR.accentSoft + ";text-decoration:line-th
 function wechatInline(s: string, accent?: string): string {
   const strong = "color:" + (accent || CUR.accentSoft) + ";font-weight:700;";
   const em = "color:" + (accent || CUR.accentSoft) + ";font-style:italic;";
-  return escapeHtml(s)
-    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m: string, alt: string, src: string) => '<img src="' + escapeHtml(imgSrc(src)) + '" alt="' + escapeHtml(alt) + '"/>')
-    .replace(/`([^`]+)`/g, (_m: string, c: string) => '<code style="' + INLINE_CODE() + '">' + c + '</code>')
-    .replace(/~~([^~]+)~~/g, (_m: string, t: string) => '<span style="' + STRIKE_STYLE() + '">' + t + '</span>')
-    .replace(/\*\*([^*]+)\*\*/g, (_m: string, t: string) => '<strong style="' + strong + '">' + t + '</strong>')
-    .replace(/\*([^*]+)\*/g, (_m: string, t: string) => '<em style="' + em + '">' + t + '</em>')
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m: string, label: string, href: string) => '<a href="' + escapeHtml(safeUrl(href)) + '" style="' + LINK_STYLE() + '">' + label + '</a>');
+  return renderInline(s, {
+    code: html => '<code style="' + INLINE_CODE() + '">' + html + '</code>',
+    image: (url, alt) => '<img src="' + escapeHtml(imgSrc(url)) + '" alt="' + escapeHtml(alt) + '"/>',
+    link: (url, html) => '<a href="' + escapeHtml(safeUrl(url)) + '" style="' + LINK_STYLE() + '">' + html + '</a>',
+    strong: html => '<strong style="' + strong + '">' + html + '</strong>',
+    emphasis: html => '<em style="' + em + '">' + html + '</em>',
+    strike: html => '<span style="' + STRIKE_STYLE() + '">' + html + '</span>',
+  });
 }
 
-const paragraphStyle = (size: number, spacing: number, lead: boolean) =>
-  `margin:${lead ? "8px 0 20px" : "16px 0"};padding:0;font-size:${size}px;line-height:${Math.round(size * spacing)}px;` +
-  `letter-spacing:${lead ? ".2" : ".25"}px;color:#333333;text-align:justify;overflow-wrap:break-word;` +
+const paragraphStyle = (size: number, spacing: number) =>
+  `margin:16px 0;padding:0;font-size:${size}px;line-height:${Math.round(size * spacing)}px;` +
+  "letter-spacing:.25px;color:#333333;text-align:justify;overflow-wrap:break-word;" +
   "font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','PingFang SC','Helvetica Neue',Arial,sans-serif;";
 
 // Callout 信息条：浅底 + 强调色左线。微信不支持自由容器，按规格用每条
@@ -87,16 +89,6 @@ const CALLOUT_TITLE = () =>
   "margin:0;padding:4px 14px 2px;font-size:15px;line-height:1.6;font-weight:700;color:" + CUR.accentSoft + ";text-align:left;background:" + CUR.calloutBg + ";border-left:3px solid " + CUR.accentSoft + ";";
 const CALLOUT_LINE = () =>
   "margin:0;padding:2px 14px 4px;font-size:15px;line-height:1.6;color:#333333;text-align:left;background:" + CUR.calloutBg + ";border-left:3px solid " + CUR.accentSoft + ";";
-
-const chapter = (num: number, titleHtml: string) =>
-  '<p style="margin:20px auto 10px;padding:0;text-align:center;font-size:60px;line-height:66px;' +
-  "font-weight:700;font-family:'Times New Roman',Times,'Songti SC',serif;color:" + CUR.accent + ";" +
-  'font-variant-numeric:lining-nums tabular-nums;letter-spacing:-1px;white-space:nowrap;">' +
-  num +
-  '</p><p style="margin:8px auto 24px;padding:0;text-align:center;font-size:19px;line-height:28px;' +
-  'font-weight:800;color:' + CUR.accent + ';">' +
-  titleHtml +
-  "</p>";
 
 // 小节：blue 加粗，带「1.1｜」或「01｜」前缀。
 // 前缀不单独包 <span>：微信后台常把 span 单独转成一个块导致“编号与标题断行”。
@@ -269,8 +261,7 @@ export function renderWechat(
     ? PALETTES[options.palette] : PALETTES.qiuqiu;
   const size = options.size && [15, 16, 17, 18].includes(options.size) ? options.size : 17;
   const spacing = options.spacing && [1.6, 1.8, 2].includes(options.spacing) ? options.spacing : 1.8;
-  const body = paragraphStyle(size, spacing, false);
-  const lead = paragraphStyle(size, spacing, true);
+  const body = paragraphStyle(size, spacing);
   const portraitSrcs = options.portrait;
   const lines = md.split(/\r?\n/);
   // Obsidian 的文件名是纯文本。独立 Markdown 稿件用开头的 # 作为文章标题。
@@ -298,16 +289,13 @@ export function renderWechat(
   let listRows: Array<{ ordered: boolean; depth: number; text: string }> = [];
   let chapterNo = 0;
   let sectionNo = 0;
-  // 紧跟二级章节标题的第一个正文段使用导语样式。
-  let pendingLead = false;
   // 正在收集的 callout（> [!类型] 标题）。null = 不在 callout 内。
   let callout: { title: string; rows: string[] } | null = null;
 
   const flushParagraph = () => {
     if (paragraph.length) {
-      out += '<p style="' + (pendingLead ? lead : body) + '">' + wechatInline(paragraph.join(" ")) + "</p>";
+      out += '<p style="' + body + '">' + wechatInline(paragraph.join(" ")) + "</p>";
       paragraph = [];
-      pendingLead = false;
     }
   };
   const flushQuote = () => {
@@ -416,21 +404,20 @@ export function renderWechat(
     } else if (heading) {
       flush();
       const level = heading[1].length;
-      const text = wechatInline(heading[2], level <= 2 ? CUR.accent : level === 3 ? CUR.accentSoft : undefined);
+      const text = wechatInline(heading[2], level === 1 ? CUR.accent : level <= 3 ? CUR.accentSoft : undefined);
       const numbered = /^\s*\d+(?:\.\d+)?\s*[、.．)）（：]\s*.+$/.test(heading[2]);
       if (level === 2 && !legacy && !numbered) {
         chapterNo += 1;
         sectionNo = 0;
-        out += chapter(chapterNo, text);
-        pendingLead = true;
+        out += section(String(chapterNo).padStart(2, "0") + "｜", text);
       } else if (level === 3 && !legacy && !numbered) {
         sectionNo += 1;
         out += section(chapterNo > 0 ? chapterNo + "." + sectionNo + "｜" : String(sectionNo).padStart(2, "0") + "｜", text);
       } else {
         // 旧稿里其他 # 保留文字，不占用 ## 的章节号。
-        out += '<p style="' + (level <= 2
+        out += '<p style="' + (level === 1
           ? "margin:8px auto 24px;text-align:center;font-size:19px;line-height:28px;font-weight:800;color:" + CUR.accent + ";"
-          : level === 3
+          : level <= 3
             ? "margin:28px 0 12px;font-size:17px;line-height:27px;font-weight:800;color:" + CUR.accentSoft + ";text-align:left;"
             : "margin:24px 0 10px;font-size:16px;line-height:23px;font-weight:700;color:" + CUR.accentSoft + ";text-align:left;") + '">' + text + "</p>";
       }

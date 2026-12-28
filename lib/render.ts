@@ -4,37 +4,15 @@
 //   嵌套列表保留层级（递归渲染）、表格兼容无首尾竖线、连续引用行合并为一个引用块、
 //   危险 URL 协议全部降级为 #、编号模式改为全文预扫描，渲染过程不中途切换。
 
-export const escapeHtml = (s: string) =>
-  s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+import { escapeHtml, safeUrl } from "./html.ts";
+import { renderInline } from "./inline.ts";
+export { escapeHtml, safeUrl } from "./html.ts";
 
-// 仅允许 http/https、相对路径（./ ../ /）、纯锚点 #；其余（javascript: data: vbscript: 等）降级为 "#"
-export const safeUrl = (url: string) => {
-  const trimmed = url.trim();
-  return /^(https?:|\.{0,2}\/|#)/i.test(trimmed) ? trimmed : "#";
-};
-
-export const inline = (s: string) =>
-  escapeHtml(s)
-    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, src: string) => '<img src="' + safeUrl(src) + '" alt="' + alt + '"/>')
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(
-      /(^|[\s(])\[([ xX])\](?=\s|$)/g,
-      (_, prefix: string, state: string) =>
-        prefix +
-        '<span class="task-check ' +
-        (state.toLowerCase() === "x" ? "done" : "") +
-        '">[' +
-        state +
-        ']</span>',
-    )
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/~~([^~]+)~~/g, "<del>$1</del>")
-    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, href: string) => '<a href="' + safeUrl(href) + '">' + label + "</a>");
+export const inline = (s: string) => renderInline(s, {
+  decorate: text => text.replace(/(^|[\s(])\[([ xX])\](?=\s|$)/g,
+    (_, prefix: string, state: string) => prefix + '<span class="task-check ' +
+      (state.toLowerCase() === "x" ? "done" : "") + '">[' + state + ']</span>'),
+});
 
 // 旧模板：h6 章节数字（### 及更低不自动编号）
 const LEGACY_H6 = /^#{6}\s+(\d+)$/;

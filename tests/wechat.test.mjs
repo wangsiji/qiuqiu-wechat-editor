@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderWechat } from "../lib/wechat.ts";
 
-test("微信导出：h2 生成章节数字 p + 标题，h3 生成 1.1｜ 前缀", () => {
+test("微信导出：h2 复用原小节样式，h3 保留 1.1｜ 前缀", () => {
   const html = renderWechat("## 认识工作台\n\n### 插入图片\n");
-  assert.match(html, /<p style="[^"]*font-size:60px[^"]*">1<\/p>/);
-  assert.match(html, /font-size:19px[^"]*color:#D9898E/);
+  assert.doesNotMatch(html, /font-size:60px/);
+  assert.match(html, /font-size:17px[^"]*color:#3A8BE8[^"]*text-align:left;">01｜认识工作台<\/p>/);
   assert.match(html, /1\.1｜/);
 });
 
@@ -16,10 +16,10 @@ test("微信导出：不使用 class，每个元素内联样式", () => {
   assert.match(html, /<strong/);
 });
 
-test("微信导出：章节数字不用 div/h1，用 p 包裹", () => {
+test("微信导出：二级标题编号与文字放在同一个 p 内", () => {
   const html = renderWechat("## 第一章\n");
   assert.doesNotMatch(html, /<h1/);
-  assert.match(html, /<p style="[^"]*">第一章<\/p>/);
+  assert.match(html, /<p style="[^"]*">01｜第一章<\/p>/);
 });
 
 test("微信导出：小节使用 p 内拼前缀文本，不加 h2/span", () => {
@@ -123,9 +123,9 @@ test("微信导出：行内代码/加粗/斜体/删除线都带内联样式", ()
   assert.match(html, /<a href="https:\/\/example\.com" style="color:#16B99A[^"]*">链接<\/a>/);
 });
 
-test("微信导出：章节标题内加粗继承粉红色", () => {
+test("微信导出：二级标题内加粗继承小节主题色", () => {
   const html = renderWechat("## 认识 **AI** 工作台\n");
-  assert.match(html, /<strong style="color:#D9898E;font-weight:700;">AI<\/strong>/);
+  assert.match(html, /<strong style="color:#3A8BE8;font-weight:700;">AI<\/strong>/);
 });
 
 test("微信导出：手写编号的 h2/h3 不再叠加自动前缀", () => {
@@ -169,15 +169,16 @@ test("风格2：切换到 style2 调色板，主侧重色替换为翠微/矢车�
   assert.equal(renderWechat(md), renderWechat(md, { palette: "qiuqiu" }));
 });
 
-test("三套主题都将笔记名作为无编号标题，二级为章节，三级为小节", () => {
+test("三套主题都将笔记名作为无编号标题，二级使用小节样式，三级保留层级编号", () => {
   const md = "## 湖边\n\n导语\n\n### 清晨\n\n### 下午\n\n## 山路\n\n### 傍晚\n\n#### 细节";
   for (const palette of ["sky", "qiuqiu", "style2"]) {
     const html = renderWechat(md, { palette, noteTitle: "游记" });
     assert.match(html, /^<p style="[^"]*font-size:25px[^"]*">游记<\/p>/);
-    assert.match(html, /font-size:60px[^"]*">1<\/p><p [^>]*>湖边<\/p><p style="margin:8px 0 20px;/);
+    assert.doesNotMatch(html, /font-size:60px/);
+    assert.match(html, /font-size:17px[^"]*text-align:left;">01｜湖边<\/p>/);
     assert.match(html, />1\.1｜清晨<\/p>/);
     assert.match(html, />1\.2｜下午<\/p>/);
-    assert.match(html, /font-size:60px[^"]*">2<\/p><p [^>]*>山路/);
+    assert.match(html, />02｜山路<\/p>/);
     assert.match(html, />2\.1｜傍晚<\/p>/);
     assert.match(html, /font-size:16px[^"]*">细节<\/p>/);
     assert.doesNotMatch(html, /class=/);
@@ -191,7 +192,7 @@ test("笔记名按纯文本转义，旧标题不丢失，代码示例不改变�
   assert.match(html, />1、&lt;文章&gt; &amp; \*\*标题\*\*</);
   assert.match(html, />旧标题</);
   assert.match(html, /<pre [^>]*>## 1、示例<\/pre>/);
-  assert.match(html, /font-size:60px[^"]*">1<\/p><p [^>]*>正文/);
+  assert.match(html, />01｜正文<\/p>/);
 });
 
 test("晴空蓝保留引用配色，手写章节号不叠加", () => {
@@ -200,7 +201,7 @@ test("晴空蓝保留引用配色，手写章节号不叠加", () => {
   assert.doesNotMatch(html, /font-size:60px/);
 });
 
-test("正文字号与行距对导语、正文一起生效，旧调用保持原样", () => {
+test("正文字号与行距对连续段落生效，旧调用保持原样", () => {
   const md = "## 标题\n\n导语\n\n正文";
   const html = renderWechat(md, { size: 18, spacing: 2 });
   assert.equal(html.match(/font-size:18px;line-height:36px;/g)?.length, 2);
