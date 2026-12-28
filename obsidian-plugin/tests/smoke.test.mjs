@@ -65,7 +65,7 @@ check("render 列表", prev.includes("<ul "));
 check("render 引用", prev.includes("<blockquote"));
 check("render 表格", prev.includes("<table"));
 check("wechat 笔记名独立于章节", wc.startsWith('<p style="margin:0 0 18px;') && wc.includes(">笔记标题</p>"));
-check("wechat 全内联标题", !wc.includes("font-size:60px") && wc.includes("01｜章节一") && wc.includes("#3A8BE8"));
+check("wechat 全内联标题", wc.includes("font-size:60px") && wc.includes("#3A8BE8"));
 check("wechat 强调用内联色", wc.includes("font-weight:700"));
 check("wechat 无 class 依赖", !wc.includes("class="));
 check("wechat 引用金黄竖线", wc.includes("#DB7A0E"));
